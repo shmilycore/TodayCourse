@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.TodayCourse" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#141310</item>
+        <item name="android:windowBackground">#0F1218</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

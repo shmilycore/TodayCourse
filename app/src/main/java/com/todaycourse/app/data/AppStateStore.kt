@@ -20,6 +20,12 @@ data class AppState(
     val termAutumn: Boolean = true,
     val themeMode: String = "system",
     val rememberCredentials: Boolean = true,
+    val showCourseDetails: Boolean = false,
+    val courseDetailPromptSeen: Boolean = false,
+    val hapticFeedbackEnabled: Boolean = false,
+    val autoSyncEnabled: Boolean = true,
+    val autoUpdateCheckEnabled: Boolean = true,
+    val lastUpdateCheckAt: String = "",
     val lastSyncAt: String = "",
     val lastSyncMessage: String = "",
     val lastSyncStatus: String = "",
@@ -50,6 +56,12 @@ object AppStateCodec {
         root.put("termAutumn", state.termAutumn)
         root.put("themeMode", state.themeMode)
         root.put("rememberCredentials", state.rememberCredentials)
+        root.put("showCourseDetails", state.showCourseDetails)
+        root.put("courseDetailPromptSeen", state.courseDetailPromptSeen)
+        root.put("hapticFeedbackEnabled", state.hapticFeedbackEnabled)
+        root.put("autoSyncEnabled", state.autoSyncEnabled)
+        root.put("autoUpdateCheckEnabled", state.autoUpdateCheckEnabled)
+        root.put("lastUpdateCheckAt", state.lastUpdateCheckAt)
         root.put("lastSyncAt", state.lastSyncAt)
         root.put("lastSyncMessage", state.lastSyncMessage)
         root.put("lastSyncStatus", state.lastSyncStatus)
@@ -69,6 +81,12 @@ object AppStateCodec {
                 if (it == "light" || it == "dark") it else "system"
             },
             rememberCredentials = root.optBoolean("rememberCredentials", true),
+            showCourseDetails = root.optBoolean("showCourseDetails", false),
+            courseDetailPromptSeen = root.optBoolean("courseDetailPromptSeen", false),
+            hapticFeedbackEnabled = root.optBoolean("hapticFeedbackEnabled", false),
+            autoSyncEnabled = root.optBoolean("autoSyncEnabled", true),
+            autoUpdateCheckEnabled = root.optBoolean("autoUpdateCheckEnabled", true),
+            lastUpdateCheckAt = root.optString("lastUpdateCheckAt"),
             lastSyncAt = root.optString("lastSyncAt"),
             lastSyncMessage = root.optString("lastSyncMessage"),
             lastSyncStatus = root.optString("lastSyncStatus"),

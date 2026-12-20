@@ -1,5 +1,7 @@
 package com.todaycourse.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,9 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,7 +38,7 @@ import com.todaycourse.app.ui.theme.AppTheme
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import java.time.LocalDate
 
@@ -41,6 +46,7 @@ import java.time.LocalDate
 fun ExamsScreen(
     controller: AppController,
     scaffoldPadding: PaddingValues,
+    listState: LazyListState,
     onOpenLogin: () -> Unit,
 ) {
     val colors = AppTheme.colors
@@ -62,12 +68,22 @@ fun ExamsScreen(
         )
     }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val haptics = LocalAppHaptics.current
+    val reveal = remember(selectedTab) { Animatable(0f) }
+    LaunchedEffect(selectedTab) {
+        reveal.animateTo(1f, tween(240, easing = AppMotion.EaseOut))
+    }
+    val revealValue: () -> Float = { reveal.value }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(scaffoldPadding),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = scaffoldPadding.calculateTopPadding() + 4.dp,
+            bottom = scaffoldPadding.calculateBottomPadding() + 16.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "exams-header") {
@@ -85,10 +101,15 @@ fun ExamsScreen(
                             .padding(top = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        TabRow(
+                        TabRowWithContour(
                             tabs = listOf("未考", "已考"),
                             selectedTabIndex = selectedTab,
-                            onTabSelected = { selectedTab = it },
+                            onTabSelected = { index ->
+                                if (index != selectedTab) {
+                                    haptics.tick()
+                                    selectedTab = index
+                                }
+                            },
                         )
                     }
                 }
@@ -110,39 +131,66 @@ fun ExamsScreen(
         if (selectedTab == 0) {
             if (upcoming.isEmpty()) {
                 item(key = "upcoming-empty") {
-                    EmptyStateCard(
-                        title = "没有待考的考试",
-                        body = "本学期的考试都已结束，已考的 ${past.size} 场记录在“已考”里。",
-                    )
+                    TabReveal(revealValue) {
+                        EmptyStateCard(
+                            title = "没有待考的考试",
+                            body = "本学期的考试都已结束，已考的 ${past.size} 场记录在“已考”里。",
+                        )
+                    }
                 }
             } else {
                 item(key = "exam-hero") {
-                    ExamHeroCard(upcoming.first())
+                    TabReveal(revealValue) {
+                        ExamHeroCard(upcoming.first())
+                    }
                 }
                 val rest = upcoming.drop(1)
                 if (rest.isNotEmpty()) {
                     item(key = "upcoming-label") {
-                        SectionLabel("接下来的考试", modifier = Modifier.padding(top = 8.dp))
+                        TabReveal(revealValue) {
+                            SectionLabel("接下来的考试", modifier = Modifier.padding(top = 8.dp))
+                        }
                     }
                     itemsIndexed(rest, key = { index, exam -> "up-${exam.id}-$index" }) { _, exam ->
-                        ExamRowCard(exam)
+                        TabReveal(revealValue) {
+                            ExamRowCard(exam)
+                        }
                     }
                 }
             }
         } else {
             if (past.isEmpty()) {
                 item(key = "past-empty") {
-                    EmptyStateCard(
-                        title = "还没有已考记录",
-                        body = "考试结束后，记录会自动从“未考”移到“已考”。",
-                    )
+                    TabReveal(revealValue) {
+                        EmptyStateCard(
+                            title = "还没有已考记录",
+                            body = "考试结束后，记录会自动从“未考”移到“已考”。",
+                        )
+                    }
                 }
             } else {
                 itemsIndexed(past, key = { index, exam -> "past-${exam.id}-$index" }) { _, exam ->
-                    ExamRowCard(exam)
+                    TabReveal(revealValue) {
+                        ExamRowCard(exam)
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TabReveal(progress: () -> Float, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                val value = progress()
+                alpha = value
+                translationY = (1f - value) * 14.dp.toPx()
+            },
+    ) {
+        content()
     }
 }
 

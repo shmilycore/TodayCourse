@@ -1,6 +1,16 @@
 package com.todaycourse.app.ui
 
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,450 +19,1211 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.todaycourse.app.BuildConfig
+import com.todaycourse.app.R
 import com.todaycourse.app.data.AppController
+import com.todaycourse.app.data.AppState
+import com.todaycourse.app.data.UpdatePhase
+import com.todaycourse.app.data.formatUpdateSize
 import com.todaycourse.app.ui.theme.AppTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Privacy
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
+private enum class SettingsModule(val title: String, val caption: String) {
+    Account("教务账户", "登录状态、自动同步与立即同步"),
+    Term("学期与周次", "教务学年、学期与第 1 周日期"),
+    Appearance("外观", "深浅模式与课表显示"),
+    Interaction("交互与触感", "马达震动与操作反馈"),
+    Data("数据与隐私", "本地数据与删除管理"),
+    About("关于", "版本、作者与开源说明"),
+}
+
 @Composable
 fun SettingsScreen(
     controller: AppController,
     scaffoldPadding: PaddingValues,
+    listState: LazyListState,
     onOpenLogin: () -> Unit,
     showDialog: (DialogSpec) -> Unit,
+    backGesturesEnabled: Boolean = true,
+    onDetailOpenChange: (Boolean) -> Unit = {},
+) {
+    val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
+    val scope = rememberCoroutineScope()
+
+    var displayedModule by remember { mutableStateOf<SettingsModule?>(null) }
+    DisposableEffect(Unit) {
+        onDispose { onDetailOpenChange(false) }
+    }
+    val detailEnter = remember { Animatable(0f) }
+    val detailExit = remember { Animatable(0f) }
+    val backGesture = remember { Animatable(0f) }
+    var closingDetail by remember { mutableStateOf(false) }
+    var detailEnterJob by remember { mutableStateOf<Job?>(null) }
+
+    val openModule: (SettingsModule) -> Unit = { module ->
+        haptics.tap()
+        if (displayedModule == null) {
+            closingDetail = false
+            onDetailOpenChange(true)
+            displayedModule = module
+            detailEnterJob?.cancel()
+            detailEnterJob = scope.launch {
+                backGesture.snapTo(0f)
+                detailExit.snapTo(0f)
+                detailEnter.snapTo(0f)
+                detailEnter.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(AppMotion.DetailEnterMs, easing = AppMotion.EaseOut),
+                )
+            }
+        } else {
+            displayedModule = module
+        }
+    }
+
+    val requestCloseDetail: () -> Unit = {
+        if (displayedModule != null && !closingDetail) {
+            closingDetail = true
+            detailEnterJob?.cancel()
+            detailEnterJob = null
+            val start = maxOf(
+                1f - detailEnter.value,
+                backGesture.value,
+                detailExit.value,
+            ).coerceIn(0f, 1f)
+            scope.launch {
+                detailEnter.snapTo(1f)
+                backGesture.snapTo(0f)
+                detailExit.snapTo(start)
+                val duration = ((1f - start) * AppMotion.DetailExitMs).toInt().coerceAtLeast(70)
+                detailExit.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(duration, easing = AppMotion.EaseIn),
+                )
+                displayedModule = null
+                onDetailOpenChange(false)
+                detailEnter.snapTo(0f)
+                detailExit.snapTo(0f)
+                closingDetail = false
+            }
+        }
+    }
+
+    val canPredictiveClose = backGesturesEnabled && displayedModule != null && !closingDetail
+    PredictiveBackHandler(enabled = canPredictiveClose) { progressFlow ->
+        try {
+            progressFlow.collect { event ->
+                backGesture.snapTo(event.progress.coerceIn(0f, 1f))
+            }
+            val start = maxOf(
+                1f - detailEnter.value,
+                backGesture.value,
+                detailExit.value,
+            ).coerceIn(0f, 1f)
+            scope.launch {
+                closingDetail = true
+                detailEnterJob?.cancel()
+                detailEnterJob = null
+                detailEnter.snapTo(1f)
+                backGesture.snapTo(0f)
+                detailExit.snapTo(start)
+                val duration = ((1f - start) * 160f).toInt().coerceAtLeast(60)
+                detailExit.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(duration, easing = AppMotion.EaseIn),
+                )
+                displayedModule = null
+                onDetailOpenChange(false)
+                detailEnter.snapTo(0f)
+                detailExit.snapTo(0f)
+                closingDetail = false
+                haptics.gestureEnd()
+            }
+        } catch (e: CancellationException) {
+            scope.launch {
+                backGesture.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(180, easing = AppMotion.EaseOut),
+                )
+                haptics.gestureEnd()
+            }
+            throw e
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        SettingsMainList(
+            controller = controller,
+            scaffoldPadding = scaffoldPadding,
+            listState = listState,
+            onOpenModule = openModule,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val covered = if (displayedModule != null) {
+                        (1f - maxOf(
+                            1f - detailEnter.value,
+                            backGesture.value,
+                            detailExit.value,
+                        )).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    val scale = 1f - 0.035f * covered
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = 1f - 0.10f * covered
+                },
+        )
+
+        val shown = displayedModule
+        if (shown != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val progress = maxOf(
+                            1f - detailEnter.value,
+                            backGesture.value,
+                            detailExit.value,
+                        ).coerceIn(0f, 1f)
+                        translationX = size.width * 0.28f * progress
+                        val scale = 1f - 0.05f * progress
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 1f - 0.22f * progress
+                    }
+                    .background(colors.background),
+            ) {
+                SettingsDetailPage(
+                    module = shown,
+                    controller = controller,
+                    scaffoldPadding = scaffoldPadding,
+                    onBack = {
+                        haptics.tap()
+                        requestCloseDetail()
+                    },
+                    onOpenLogin = onOpenLogin,
+                    showDialog = showDialog,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsMainList(
+    controller: AppController,
+    scaffoldPadding: PaddingValues,
+    listState: LazyListState,
+    onOpenModule: (SettingsModule) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AppTheme.colors
+    val state = controller.state
+    val versionName = BuildConfig.VERSION_NAME
+    val themeLabel = ThemeMode.entries.firstOrNull { it.key == state.themeMode }?.label ?: "跟随系统"
+
+    LazyColumn(
+        modifier = modifier,
+        state = listState,
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = scaffoldPadding.calculateTopPadding() + 4.dp,
+            bottom = scaffoldPadding.calculateBottomPadding() + 16.dp,
+        ),
+    ) {
+        item(key = "settings-header") {
+            PageTitle(title = "设置", subtitle = "账户、学期、外观、触感与本地数据")
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        SettingsModule.entries.forEach { module ->
+            item(key = "module-${module.name}") {
+                ModuleCard(
+                    module = module,
+                    summary = moduleSummary(module, controller, state, themeLabel),
+                    onClick = { onOpenModule(module) },
+                )
+            }
+        }
+
+        item(key = "settings-footer") {
+            Text(
+                text = "TodayCourse $versionName · 所有数据只保存在这台设备上",
+                modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 8.dp),
+                color = colors.inkMuted,
+                fontSize = 11.5.sp,
+                lineHeight = 17.sp,
+            )
+        }
+    }
+}
+
+private fun moduleSummary(
+    module: SettingsModule,
+    controller: AppController,
+    state: AppState,
+    themeLabel: String,
+): String = when (module) {
+    SettingsModule.Account -> {
+        val account = if (controller.hasSavedCredentials) {
+            "已保存 · ${controller.savedStudentId}"
+        } else {
+            "未登录教务账户"
+        }
+        val sync = when {
+            !state.autoSyncEnabled -> "自动同步关"
+            !controller.hasSavedCredentials -> "保存账号后自动同步"
+            state.lastSyncAt.isNotBlank() -> "上次同步 ${formatSyncTimestamp(state.lastSyncAt)}"
+            else -> "自动同步开"
+        }
+        "$account · $sync"
+    }
+    SettingsModule.Term ->
+        "${termDisplayName(state.termYear, state.termAutumn)} · 第 1 周 ${formatDateWithWeekday(state.termStart)}"
+    SettingsModule.Appearance ->
+        "$themeLabel · ${if (state.showCourseDetails) "显示教师和教室" else "仅显示课程名"}"
+    SettingsModule.Interaction ->
+        if (state.hapticFeedbackEnabled) "触感反馈已开启" else "触感反馈已关闭（默认）"
+    SettingsModule.Data ->
+        "${state.courses.size} 门课程 · ${state.exams.size} 场考试 · ${state.grades.size} 条成绩"
+    SettingsModule.About ->
+        "版本 ${BuildConfig.VERSION_NAME}"
+}
+
+@Composable
+private fun ModuleCard(
+    module: SettingsModule,
+    summary: String,
+    onClick: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val cardColor by animateColorAsState(
+        targetValue = if (pressed) colors.pressed else colors.card,
+        animationSpec = tween(90, easing = AppMotion.EaseOut),
+        label = "moduleCardPressed",
+    )
+    SoftCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+        insidePadding = 15,
+        color = cardColor,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = module.title,
+                    color = colors.ink,
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = module.caption,
+                    modifier = Modifier.padding(top = 2.dp),
+                    color = colors.inkMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+                Text(
+                    text = summary,
+                    modifier = Modifier.padding(top = 5.dp),
+                    color = colors.inkSoft,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Icon(
+                imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = colors.inkMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsDetailPage(
+    module: SettingsModule,
+    controller: AppController,
+    scaffoldPadding: PaddingValues,
+    onBack: () -> Unit,
+    onOpenLogin: () -> Unit,
+    showDialog: (DialogSpec) -> Unit,
+) {
+    val colors = AppTheme.colors
+    val detailListState = rememberLazyListState()
+    val detailBackdrop = rememberLayerBackdrop()
+    val isScrolled by remember {
+        derivedStateOf { detailListState.canScrollBackward }
+    }
+
+    Scaffold(
+        containerColor = colors.background,
+        topBar = {
+            GlassTopAppBar(
+                title = module.title,
+                isContentScrolled = isScrolled,
+                backdrop = detailBackdrop,
+                expandable = false,
+                progressiveBlur = true,
+                bandOverhang = 28.dp,
+                navigationIcon = {
+                    GlassIconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                            contentDescription = "返回设置",
+                            modifier = Modifier.size(22.dp),
+                            tint = colors.inkSoft,
+                        )
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(detailBackdrop)
+                .background(colors.background),
+            state = detailListState,
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = innerPadding.calculateTopPadding() + 4.dp,
+                bottom = maxOf(
+                    scaffoldPadding.calculateBottomPadding(),
+                    innerPadding.calculateBottomPadding(),
+                ) + 16.dp,
+            ),
+        ) {
+            item(key = "detail-caption-${module.name}") {
+                Text(
+                    text = module.caption,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 14.dp),
+                    color = colors.inkMuted,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+            }
+
+            item(key = "detail-body-${module.name}") {
+                when (module) {
+                    SettingsModule.Account -> AccountDetail(
+                        controller = controller,
+                        onOpenLogin = onOpenLogin,
+                    )
+                    SettingsModule.Term -> TermDetail(controller = controller)
+                    SettingsModule.Appearance -> AppearanceDetail(controller = controller)
+                    SettingsModule.Interaction -> InteractionDetail(controller = controller)
+                    SettingsModule.Data -> DataDetail(
+                        controller = controller,
+                        showDialog = showDialog,
+                    )
+                    SettingsModule.About -> AboutDetail(controller = controller)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountDetail(
+    controller: AppController,
+    onOpenLogin: () -> Unit,
 ) {
     val colors = AppTheme.colors
     val state = controller.state
     val syncing = controller.syncing
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(scaffoldPadding),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-    ) {
-        item(key = "settings-header") {
-            PageTitle(title = "设置", subtitle = "教务账户、学期周次、外观与本地数据")
+    Column {
+        SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
+            InfoRow(
+                title = "登录状态",
+                value = if (controller.hasSavedCredentials) {
+                    "已保存 · ${controller.savedStudentId}"
+                } else {
+                    "未保存登录信息"
+                },
+                valueColor = if (controller.hasSavedCredentials) colors.accent else colors.inkSoft,
+            )
+            InfoRow(
+                title = "当前学期",
+                value = termDisplayName(state.termYear, state.termAutumn),
+            )
+            if (state.lastSyncAt.isNotBlank()) {
+                CardDivider()
+                val statusLabel = when (state.lastSyncStatus) {
+                    "success" -> "同步完成"
+                    "partial" -> "部分完成"
+                    "failed" -> "同步失败"
+                    else -> "上次同步"
+                }
+                Text(
+                    text = "上次同步 · ${formatSyncTimestamp(state.lastSyncAt)} · $statusLabel",
+                    color = colors.inkMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+                Text(
+                    text = state.lastSyncMessage,
+                    modifier = Modifier.padding(top = 4.dp),
+                    color = colors.inkSoft,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                )
+            }
         }
 
-        item(key = "account-label") { SectionLabel("教务账户") }
-        item(key = "account-card") {
-            SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
-                InfoRow(
-                    title = "登录状态",
-                    value = if (controller.hasSavedCredentials) {
-                        "已保存 · ${controller.savedStudentId}"
-                    } else {
-                        "未保存登录信息"
-                    },
-                    valueColor = if (controller.hasSavedCredentials) colors.accent else colors.inkSoft,
-                )
-                InfoRow(
-                    title = "当前学期",
-                    value = termDisplayName(state.termYear, state.termAutumn),
-                )
+        Spacer(modifier = Modifier.height(12.dp))
 
-                if (state.lastSyncAt.isNotBlank()) {
-                    CardDivider()
-                    val statusLabel = when (state.lastSyncStatus) {
-                        "success" -> "同步完成"
-                        "partial" -> "部分完成"
-                        "failed" -> "同步失败"
-                        else -> "上次同步"
-                    }
+        SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
+            SettingSwitchRow(
+                title = "自动同步课表",
+                detail = if (controller.hasSavedCredentials) {
+                    "打开应用或回到前台时自动检查更新，最多每 30 分钟一次；考试和成绩也会一起更新。"
+                } else {
+                    "保存学号和密码后，打开应用或回到前台时会自动更新，最多每 30 分钟一次。"
+                },
+                checked = state.autoSyncEnabled,
+                onCheckedChange = { controller.setAutoSync(it) },
+                enabled = !syncing,
+            )
+            CardDivider()
+            PrimaryActionButton(
+                text = if (syncing) "正在同步…" else "登录并同步",
+                onClick = onOpenLogin,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !syncing,
+            )
+            if (controller.hasSavedCredentials) {
+                Spacer(modifier = Modifier.height(8.dp))
+                SecondaryActionButton(
+                    text = if (syncing) "正在同步…" else "用已保存的账号立即同步",
+                    onClick = { controller.startSavedSync() },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !syncing,
+                )
+            }
+            if (syncing) {
+                Text(
+                    text = "正在连接学校教务系统并读取本学期数据，请稍候。",
+                    modifier = Modifier.padding(start = 4.dp, top = 10.dp),
+                    color = colors.accent,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+            Text(
+                text = "同步只会把数据写进本机，不经过第三方服务器，也不会上传到云端。开启自动同步后，会在打开应用或回到前台且距上次同步超过 30 分钟时访问教务系统。",
+                modifier = Modifier.padding(start = 4.dp, top = 10.dp),
+                color = colors.inkMuted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TermDetail(controller: AppController) {
+    val colors = AppTheme.colors
+    val state = controller.state
+    val haptics = LocalAppHaptics.current
+
+    SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
+        Text(
+            text = "教务学期",
+            color = colors.ink,
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Text(
+            text = termDisplayName(state.termYear, state.termAutumn),
+            modifier = Modifier.padding(top = 2.dp),
+            color = colors.inkMuted,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = {
+                    haptics.tick()
+                    controller.setTerm(state.termYear - 1, state.termAutumn)
+                },
+                enabled = state.termYear > 2000,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
+                    contentDescription = "上一学年",
+                    tint = if (state.termYear > 2000) colors.inkSoft else colors.inkMuted.copy(alpha = 0.4f),
+                )
+            }
+            Text(
+                text = "${state.termYear}–${state.termYear + 1} 学年",
+                modifier = Modifier.weight(1f),
+                color = colors.ink,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+            )
+            IconButton(
+                onClick = {
+                    haptics.tick()
+                    controller.setTerm(state.termYear + 1, state.termAutumn)
+                },
+                enabled = state.termYear < 2100,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                    contentDescription = "下一学年",
+                    tint = if (state.termYear < 2100) colors.inkSoft else colors.inkMuted.copy(alpha = 0.4f),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ChoiceChip(
+                text = "秋季学期",
+                selected = state.termAutumn,
+                onClick = { controller.setTerm(state.termYear, true) },
+                modifier = Modifier.weight(1f),
+            )
+            ChoiceChip(
+                text = "春季学期",
+                selected = !state.termAutumn,
+                onClick = { controller.setTerm(state.termYear, false) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        CardDivider()
+        Text(
+            text = "第 1 周周一",
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        Text(
+            text = formatDateWithWeekday(state.termStart),
+            modifier = Modifier.padding(top = 2.dp),
+            color = colors.ink,
+            fontSize = 17.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ChoiceChip(
+                text = "前移一周",
+                selected = false,
+                onClick = { controller.shiftTermStart(-1) },
+                modifier = Modifier.weight(1f),
+            )
+            ChoiceChip(
+                text = "后移一周",
+                selected = false,
+                onClick = { controller.shiftTermStart(1) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        TextButton(
+            text = "恢复默认第 1 周",
+            onClick = {
+                haptics.tick()
+                controller.resetTermStart()
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            colors = ButtonDefaults.textButtonColors(),
+        )
+        Text(
+            text = "课表周次和“现在”位置都按这个日期推算，只在本机使用。",
+            modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+    }
+}
+
+@Composable
+private fun AppearanceDetail(controller: AppController) {
+    val colors = AppTheme.colors
+    val state = controller.state
+
+    SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ThemeMode.entries.forEach { mode ->
+                ChoiceChip(
+                    text = mode.label,
+                    selected = state.themeMode == mode.key,
+                    onClick = { controller.setThemeMode(mode.key) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Text(
+            text = "默认跟随系统的浅色或深色模式。",
+            modifier = Modifier.padding(start = 4.dp, top = 10.dp),
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        CardDivider()
+        SettingSwitchRow(
+            title = "在课表中显示教师和教室",
+            detail = "课程块会完整显示任课教师和上课教室，默认关闭。",
+            checked = state.showCourseDetails,
+            onCheckedChange = { controller.setShowCourseDetails(it) },
+        )
+        CardDivider()
+        Text(
+            text = "课表课程色",
+            color = colors.ink,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            colors.courseColors.forEach { courseColor ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(courseColor.bar),
+                )
+            }
+        }
+        Text(
+            text = "海蓝 · 薄荷 · 杏橙 · 玫瑰 · 稻金 · 鸢尾",
+            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+    }
+}
+
+@Composable
+private fun InteractionDetail(controller: AppController) {
+    val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
+    val state = controller.state
+
+    SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
+        SettingSwitchRow(
+            title = "触感反馈（马达震动）",
+            detail = "点击、切换周次、开关和确认操作时提供轻微震动。默认关闭，实际震感取决于手机马达与系统触感设置。",
+            checked = state.hapticFeedbackEnabled,
+            onCheckedChange = { controller.setHapticFeedbackEnabled(it) },
+        )
+        CardDivider()
+        Text(
+            text = "触感出现的位置",
+            color = colors.ink,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "底部栏目切换、周次箭头与滑到阈值、打开课程详情、考试栏目切换、开关与选项、确认和删除弹窗，以及预测性返回手势结束。",
+            modifier = Modifier.padding(top = 4.dp),
+            color = colors.inkSoft,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        SecondaryActionButton(
+            text = "试一下触感",
+            onClick = { haptics.confirm() },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = state.hapticFeedbackEnabled,
+        )
+        if (!state.hapticFeedbackEnabled) {
+            Text(
+                text = "先打开上方开关，再点按钮感受一下。",
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                color = colors.inkMuted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DataDetail(
+    controller: AppController,
+    showDialog: (DialogSpec) -> Unit,
+) {
+    val colors = AppTheme.colors
+    val state = controller.state
+
+    Column {
+        SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Privacy.toImageVector(),
+                    contentDescription = null,
+                    tint = colors.accent,
+                )
+                Column(modifier = Modifier.padding(start = 12.dp)) {
                     Text(
-                        text = "上次同步 · ${formatSyncTimestamp(state.lastSyncAt)} · $statusLabel",
-                        color = colors.inkMuted,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
+                        text = "数据只留在本机",
+                        color = colors.ink,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = state.lastSyncMessage,
+                        text = "课表、考试、成绩、学期和设置偏好都保存在应用私有目录。没有云同步，不接入统计、广告或更新服务。只有你选择记住登录信息时，学号和密码才会用系统密钥库加密保存；自动同步只使用已保存的登录信息，可在设置中关闭。",
                         modifier = Modifier.padding(top = 4.dp),
                         color = colors.inkSoft,
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
                     )
                 }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
+            DataRow(
+                title = "课表",
+                detail = "${state.courses.size} 门课程",
+                deleteEnabled = state.courses.isNotEmpty(),
+                onDelete = {
+                    showDialog(
+                        DialogSpec(
+                            title = "删除本地课表？",
+                            summary = "将删除本机保存的 ${state.courses.size} 门课程，无法恢复。之后可以从教务重新同步。",
+                            confirmLabel = "删除",
+                            dismissLabel = "取消",
+                            destructive = true,
+                            onConfirm = { controller.deleteAllCourses() },
+                        ),
+                    )
+                },
+            )
+            CardDivider()
+            DataRow(
+                title = "考试安排",
+                detail = "${state.exams.size} 场考试",
+                deleteEnabled = state.exams.isNotEmpty(),
+                onDelete = {
+                    showDialog(
+                        DialogSpec(
+                            title = "删除本地考试安排？",
+                            summary = "将删除本机保存的 ${state.exams.size} 场考试安排，无法恢复。之后可以从教务重新同步。",
+                            confirmLabel = "删除",
+                            dismissLabel = "取消",
+                            destructive = true,
+                            onConfirm = { controller.deleteAllExams() },
+                        ),
+                    )
+                },
+            )
+            CardDivider()
+            DataRow(
+                title = "成绩",
+                detail = "${state.grades.size} 条记录与统计结果",
+                deleteEnabled = state.grades.isNotEmpty(),
+                onDelete = {
+                    showDialog(
+                        DialogSpec(
+                            title = "删除本地成绩？",
+                            summary = "将删除本机保存的 ${state.grades.size} 条成绩记录和统计结果，无法恢复。之后可以从教务重新同步。",
+                            confirmLabel = "删除",
+                            dismissLabel = "取消",
+                            destructive = true,
+                            onConfirm = { controller.deleteAllGrades() },
+                        ),
+                    )
+                },
+            )
+            CardDivider()
+            DataRow(
+                title = "登录信息",
+                detail = if (controller.hasSavedCredentials) {
+                    "已保存学号 ${controller.savedStudentId} 与加密密码"
+                } else {
+                    "没有保存登录信息"
+                },
+                deleteEnabled = controller.hasSavedCredentials,
+                onDelete = {
+                    showDialog(
+                        DialogSpec(
+                            title = "删除登录信息？",
+                            summary = "将删除保存在本机的学号和密码。课表、考试和成绩不受影响。",
+                            confirmLabel = "删除",
+                            dismissLabel = "取消",
+                            destructive = true,
+                            onConfirm = { controller.clearLoginInfo() },
+                        ),
+                    )
+                },
+            )
+            CardDivider()
+            SecondaryActionButton(
+                text = "删除全部本地数据",
+                onClick = {
+                    showDialog(
+                        DialogSpec(
+                            title = "删除全部本地数据？",
+                            summary = "课表、考试安排、成绩、登录信息、学期周次与全部设置偏好都会从这台设备上删除，无法恢复。",
+                            confirmLabel = "全部删除",
+                            dismissLabel = "取消",
+                            destructive = true,
+                            onConfirm = {
+                                controller.clearAllData()
+                                showDialog(
+                                    DialogSpec(
+                                        title = "本地数据已清空",
+                                        summary = "TodayCourse 在本机保存的全部数据都已删除。",
+                                        confirmLabel = "好",
+                                    ),
+                                )
+                            },
+                        ),
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                destructive = true,
+            )
+        }
+    }
+}
 
-                CardDivider()
-                PrimaryActionButton(
-                    text = if (syncing) "正在同步…" else "登录并同步",
-                    onClick = onOpenLogin,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !syncing,
-                )
-                if (controller.hasSavedCredentials) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SecondaryActionButton(
-                        text = if (syncing) "正在同步…" else "用已保存的账号立即同步",
-                        onClick = {
-                            controller.startSavedSync()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !syncing,
-                    )
-                }
-                if (syncing) {
-                    Text(
-                        text = "正在连接学校教务系统并读取本学期数据，请稍候。",
-                        modifier = Modifier.padding(start = 4.dp, top = 10.dp),
-                        color = colors.accent,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                    )
-                }
+@Composable
+private fun AboutDetail(controller: AppController) {
+    val colors = AppTheme.colors
+    val versionName = BuildConfig.VERSION_NAME
+
+    Column {
+        UpdateCard(controller = controller)
+        Spacer(modifier = Modifier.height(10.dp))
+        SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
+        Text(
+            text = "TodayCourse",
+            color = colors.ink,
+            fontSize = 18.sp,
+            lineHeight = 25.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "版本 $versionName · 支持 Android 11 至最新版本",
+            modifier = Modifier.padding(top = 2.dp),
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        Text(
+            text = "只做课表、考试和成绩的本地工具。",
+            modifier = Modifier.padding(top = 10.dp),
+            color = colors.inkSoft,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+        )
+
+        CardDivider()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.author_avatar),
+                contentDescription = "作者 starry 的头像",
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop,
+            )
+            Column(
+                modifier = Modifier
+                    .padding(start = 12.dp)
+                    .weight(1f),
+            ) {
                 Text(
-                    text = "同步只会把数据写进本机；不经过第三方服务器，也不会上传到云端。",
-                    modifier = Modifier.padding(start = 4.dp, top = 10.dp),
+                    text = "作者",
                     color = colors.inkMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+                Text(
+                    text = "starry",
+                    color = colors.ink,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "反馈 QQ",
+                    color = colors.inkMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+                Text(
+                    text = "2983685817",
+                    color = colors.ink,
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.Medium,
                 )
             }
         }
 
-        item(key = "term-label") { SectionLabel("学期与周次") }
-        item(key = "term-card") {
-            SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
+        CardDivider()
+        Text(
+            text = "使用的编程语言",
+            color = colors.ink,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        LanguageRow(
+            name = "Rust",
+            role = "负责周次、节次、课表快照、教务数据解析与成绩统计，通过 JNI 提供给 Android 调用。",
+        )
+        LanguageRow(
+            name = "Kotlin",
+            role = "负责界面、状态管理、本地存储、教务同步与系统密钥库。",
+        )
+
+        CardDivider()
+        Text(
+            text = "界面组件：Miuix（compose-miuix-ui/miuix，Apache-2.0）\n" +
+                "设计方法：unslop by @heydamir（CC BY 4.0）\n" +
+                "教务入口：柳州职业技术大学正方教务系统，仅在登录同步、手动同步或开启自动同步时访问。\n" +
+                "更新检查：仅访问 Gitee 或 GitHub 上的版本清单与安装包，不上传设备信息。",
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 19.sp,
+        )
+        }
+    }
+}
+
+@Composable
+private fun UpdateCard(controller: AppController) {
+    val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
+    val state = controller.updateState
+    val appState = controller.state
+    val info = state.info
+    val busy = state.phase == UpdatePhase.Checking ||
+        state.phase == UpdatePhase.Downloading ||
+        state.phase == UpdatePhase.Verifying
+
+    SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
+        SettingSwitchRow(
+            title = "自动检查更新",
+            detail = "打开应用时最多每 24 小时检查一次，只请求版本清单，不上传设备信息。",
+            checked = appState.autoUpdateCheckEnabled,
+            onCheckedChange = { controller.setAutoUpdateCheckEnabled(it) },
+        )
+        CardDivider()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "教务学期",
+                    text = "当前版本 ${BuildConfig.VERSION_NAME}",
                     color = colors.ink,
                     fontSize = 15.sp,
                     lineHeight = 22.sp,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = termDisplayName(state.termYear, state.termAutumn),
+                    text = updateStatusText(controller),
                     modifier = Modifier.padding(top = 2.dp),
-                    color = colors.inkMuted,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = { controller.setTerm(state.termYear - 1, state.termAutumn) },
-                        enabled = state.termYear > 2000,
-                    ) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
-                            contentDescription = "上一学年",
-                            tint = if (state.termYear > 2000) colors.inkSoft else colors.inkMuted.copy(alpha = 0.4f),
-                        )
-                    }
-                    Text(
-                        text = "${state.termYear}–${state.termYear + 1} 学年",
-                        modifier = Modifier.weight(1f),
-                        color = colors.ink,
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                    )
-                    IconButton(
-                        onClick = { controller.setTerm(state.termYear + 1, state.termAutumn) },
-                        enabled = state.termYear < 2100,
-                    ) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
-                            contentDescription = "下一学年",
-                            tint = if (state.termYear < 2100) colors.inkSoft else colors.inkMuted.copy(alpha = 0.4f),
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ChoiceChip(
-                        text = "秋季学期",
-                        selected = state.termAutumn,
-                        onClick = { controller.setTerm(state.termYear, true) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    ChoiceChip(
-                        text = "春季学期",
-                        selected = !state.termAutumn,
-                        onClick = { controller.setTerm(state.termYear, false) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                CardDivider()
-                Text(
-                    text = "第 1 周周一",
-                    color = colors.inkMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-                Text(
-                    text = formatDateWithWeekday(state.termStart),
-                    modifier = Modifier.padding(top = 2.dp),
-                    color = colors.ink,
-                    fontSize = 17.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ChoiceChip(
-                        text = "前移一周",
-                        selected = false,
-                        onClick = { controller.shiftTermStart(-1) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    ChoiceChip(
-                        text = "后移一周",
-                        selected = false,
-                        onClick = { controller.shiftTermStart(1) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                TextButton(
-                    text = "恢复默认第 1 周",
-                    onClick = { controller.resetTermStart() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    colors = ButtonDefaults.textButtonColors(),
-                )
-                Text(
-                    text = "课表周次和“现在”位置都按这个日期推算，只在本机使用。",
-                    modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-                    color = colors.inkMuted,
+                    color = if (state.phase == UpdatePhase.Failed) colors.danger else colors.inkMuted,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                 )
             }
-        }
-
-        item(key = "appearance-label") { SectionLabel("外观") }
-        item(key = "appearance-card") {
-            SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ThemeMode.entries.forEach { mode ->
-                        ChoiceChip(
-                            text = mode.label,
-                            selected = state.themeMode == mode.key,
-                            onClick = { controller.setThemeMode(mode.key) },
-                            modifier = Modifier.weight(1f),
-                        )
+            Spacer(modifier = Modifier.width(8.dp))
+            val actionLabel = when (state.phase) {
+                UpdatePhase.Checking -> "检查中"
+                UpdatePhase.Downloading -> "下载中"
+                UpdatePhase.Verifying -> "校验中"
+                UpdatePhase.Available -> "查看"
+                UpdatePhase.ReadyToInstall -> "安装"
+                UpdatePhase.NeedsPermission -> "去授权"
+                UpdatePhase.Failed -> "重试"
+                else -> "检查"
+            }
+            TextButton(
+                text = actionLabel,
+                onClick = {
+                    haptics.tap()
+                    when (state.phase) {
+                        UpdatePhase.Available -> controller.showUpdatePrompt()
+                        UpdatePhase.ReadyToInstall -> controller.installDownloadedUpdate()
+                        UpdatePhase.NeedsPermission -> controller.openInstallPermission()
+                        UpdatePhase.Failed -> if (info != null) {
+                            controller.startUpdateDownload()
+                        } else {
+                            controller.checkForUpdate(manual = true)
+                        }
+                        else -> controller.checkForUpdate(manual = true)
                     }
-                }
-                Text(
-                    text = "默认跟随系统的浅色或深色模式。",
-                    modifier = Modifier.padding(start = 4.dp, top = 10.dp),
-                    color = colors.inkMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-            }
+                },
+                enabled = !busy,
+                minWidth = 64.dp,
+                minHeight = 36.dp,
+                cornerRadius = 10.dp,
+                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                textStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+            )
         }
-
-        item(key = "privacy-label") { SectionLabel("数据与隐私") }
-        item(key = "privacy-note") {
-            SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.Privacy.toImageVector(),
-                        contentDescription = null,
-                        tint = colors.accent,
-                    )
-                    Column(modifier = Modifier.padding(start = 12.dp)) {
-                        Text(
-                            text = "数据只留在本机",
-                            color = colors.ink,
-                            fontSize = 15.sp,
-                            lineHeight = 21.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "课表、考试、成绩、学期和外观设置都保存在应用私有目录。没有云同步，不接入统计、广告或更新服务。只有你选择记住登录信息时，学号和密码才会用系统密钥库加密保存。",
-                            modifier = Modifier.padding(top = 4.dp),
-                            color = colors.inkSoft,
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp,
-                        )
-                    }
-                }
-            }
-        }
-        item(key = "data-card") {
-            Spacer(modifier = Modifier.height(12.dp))
-            SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
-                DataRow(
-                    title = "课表",
-                    detail = "${state.courses.size} 门课程（含手动添加）",
-                    deleteEnabled = state.courses.isNotEmpty(),
-                    onDelete = {
-                        showDialog(
-                            DialogSpec(
-                                title = "删除本地课表？",
-                                summary = "将删除本机保存的 ${state.courses.size} 门课程，无法恢复。之后可以从教务重新同步。",
-                                confirmLabel = "删除",
-                                dismissLabel = "取消",
-                                destructive = true,
-                                onConfirm = { controller.deleteAllCourses() },
-                            ),
-                        )
-                    },
-                )
-                CardDivider()
-                DataRow(
-                    title = "考试安排",
-                    detail = "${state.exams.size} 场考试",
-                    deleteEnabled = state.exams.isNotEmpty(),
-                    onDelete = {
-                        showDialog(
-                            DialogSpec(
-                                title = "删除本地考试安排？",
-                                summary = "将删除本机保存的 ${state.exams.size} 场考试安排，无法恢复。之后可以从教务重新同步。",
-                                confirmLabel = "删除",
-                                dismissLabel = "取消",
-                                destructive = true,
-                                onConfirm = { controller.deleteAllExams() },
-                            ),
-                        )
-                    },
-                )
-                CardDivider()
-                DataRow(
-                    title = "成绩",
-                    detail = "${state.grades.size} 条记录与统计结果",
-                    deleteEnabled = state.grades.isNotEmpty(),
-                    onDelete = {
-                        showDialog(
-                            DialogSpec(
-                                title = "删除本地成绩？",
-                                summary = "将删除本机保存的 ${state.grades.size} 条成绩记录和统计结果，无法恢复。之后可以从教务重新同步。",
-                                confirmLabel = "删除",
-                                dismissLabel = "取消",
-                                destructive = true,
-                                onConfirm = { controller.deleteAllGrades() },
-                            ),
-                        )
-                    },
-                )
-                CardDivider()
-                DataRow(
-                    title = "登录信息",
-                    detail = if (controller.hasSavedCredentials) {
-                        "已保存学号 ${controller.savedStudentId} 与加密密码"
-                    } else {
-                        "没有保存登录信息"
-                    },
-                    deleteEnabled = controller.hasSavedCredentials,
-                    onDelete = {
-                        showDialog(
-                            DialogSpec(
-                                title = "删除登录信息？",
-                                summary = "将删除保存在本机的学号和密码。课表、考试和成绩不受影响。",
-                                confirmLabel = "删除",
-                                dismissLabel = "取消",
-                                destructive = true,
-                                onConfirm = { controller.clearLoginInfo() },
-                            ),
-                        )
-                    },
-                )
-                CardDivider()
-                SecondaryActionButton(
-                    text = "删除全部本地数据",
-                    onClick = {
-                        showDialog(
-                            DialogSpec(
-                                title = "删除全部本地数据？",
-                                summary = "课表、考试安排、成绩、登录信息、学期周次与外观偏好都会从这台设备上删除，无法恢复。",
-                                confirmLabel = "全部删除",
-                                dismissLabel = "取消",
-                                destructive = true,
-                                onConfirm = {
-                                    controller.clearAllData()
-                                    showDialog(
-                                        DialogSpec(
-                                            title = "本地数据已清空",
-                                            summary = "TodayCourse 在本机保存的全部数据都已删除。",
-                                            confirmLabel = "好",
-                                        ),
-                                    )
-                                },
-                            ),
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    destructive = true,
-                )
-            }
-        }
-
-        item(key = "about-label") { SectionLabel("关于") }
-        item(key = "about-card") {
-            SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
+        if (state.phase == UpdatePhase.Available && info != null) {
+            CardDivider()
+            val size = formatUpdateSize(info.size)
+            Text(
+                text = "发现新版本 ${info.versionName}" + (size?.let { " · $it" } ?: ""),
+                color = colors.ink,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            if (info.changelog.isNotEmpty()) {
                 Text(
-                    text = "TodayCourse",
-                    color = colors.ink,
-                    fontSize = 18.sp,
-                    lineHeight = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "版本 1.0.0.0 · 支持 Android 11 至最新版本",
-                    modifier = Modifier.padding(top = 2.dp),
-                    color = colors.inkMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-                Text(
-                    text = "只做课表、考试和成绩的本地工具。Rust 负责周次、节次与统计计算，Kotlin 负责界面和本地数据。",
-                    modifier = Modifier.padding(top = 10.dp),
+                    text = info.changelog.take(3).joinToString("\n") { "· $it" },
+                    modifier = Modifier.padding(top = 6.dp),
                     color = colors.inkSoft,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
-                )
-                CardDivider()
-                Text(
-                    text = "界面组件：Miuix（compose-miuix-ui/miuix，Apache-2.0）\n" +
-                        "设计方法：unslop by @heydamir（CC BY 4.0）\n" +
-                        "教务入口：柳州职业技术大学正方教务系统，仅在你主动点击同步时访问。",
-                    color = colors.inkMuted,
                     fontSize = 12.sp,
-                    lineHeight = 19.sp,
+                    lineHeight = 18.sp,
                 )
             }
+            SecondaryActionButton(
+                text = "查看更新并安装",
+                onClick = { controller.showUpdatePrompt() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+private fun updateStatusText(controller: AppController): String {
+    val update = controller.updateState
+    val lastCheck = controller.state.lastUpdateCheckAt
+    return when (update.phase) {
+        UpdatePhase.Checking -> "正在检查更新…"
+        UpdatePhase.UpToDate -> "已是最新版本"
+        UpdatePhase.Available -> update.info?.let { "发现新版本 ${it.versionName}" } ?: "发现新版本"
+        UpdatePhase.Downloading -> {
+            val progress = update.progress
+            if (progress != null) {
+                "正在下载 ${(progress * 100f).toInt().coerceIn(0, 100)}%"
+            } else {
+                "正在下载…"
+            }
+        }
+        UpdatePhase.Verifying -> "正在校验安装包…"
+        UpdatePhase.NeedsPermission -> "需要允许安装未知来源应用"
+        UpdatePhase.ReadyToInstall -> "更新包已下载，可继续安装"
+        UpdatePhase.Failed -> update.message ?: "更新失败，请稍后重试。"
+        UpdatePhase.Idle -> if (lastCheck.isNotBlank()) {
+            "上次检查 ${formatSyncTimestamp(lastCheck)}"
+        } else {
+            "还没有检查过"
         }
     }
 }
@@ -508,6 +1279,7 @@ private fun DataRow(
     onDelete: () -> Unit,
 ) {
     val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -531,7 +1303,10 @@ private fun DataRow(
         Spacer(modifier = Modifier.width(8.dp))
         TextButton(
             text = "删除",
-            onClick = onDelete,
+            onClick = {
+                haptics.tap()
+                onDelete()
+            },
             enabled = deleteEnabled,
             minWidth = 60.dp,
             minHeight = 36.dp,
@@ -549,6 +1324,95 @@ private fun DataRow(
 }
 
 @Composable
+private fun SettingSwitchRow(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val rowColor by animateColorAsState(
+        targetValue = if (pressed && enabled) colors.pressed else Color.Transparent,
+        animationSpec = tween(90, easing = AppMotion.EaseOut),
+        label = "settingRowPressed",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(rowColor)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = {
+                    haptics.tick()
+                    onCheckedChange(!checked)
+                },
+            )
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = colors.ink,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = detail,
+                modifier = Modifier.padding(top = 2.dp),
+                color = colors.inkMuted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = { next ->
+                haptics.tick()
+                onCheckedChange(next)
+            },
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun LanguageRow(name: String, role: String) {
+    val colors = AppTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = name,
+            modifier = Modifier.width(58.dp),
+            color = colors.accent,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = role,
+            modifier = Modifier.weight(1f),
+            color = colors.inkSoft,
+            fontSize = 12.sp,
+            lineHeight = 19.sp,
+        )
+    }
+}
+
+@Composable
 private fun ChoiceChip(
     text: String,
     selected: Boolean,
@@ -556,6 +1420,7 @@ private fun ChoiceChip(
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
     val colorsForChip = if (selected) {
         ButtonDefaults.textButtonColorsPrimary()
     } else {
@@ -568,7 +1433,10 @@ private fun ChoiceChip(
     }
     TextButton(
         text = text,
-        onClick = onClick,
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
         modifier = modifier,
         minWidth = 0.dp,
         minHeight = 38.dp,

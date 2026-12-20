@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,21 +51,25 @@ fun AppDialogHost(dialog: DialogSpec?, clear: () -> Unit) {
     }
     val current = dialog ?: last
     val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
     OverlayDialog(
         show = dialog != null,
         title = current?.title,
         summary = current?.summary,
         onDismissRequest = {
+            haptics.tap()
             current?.onDismiss?.invoke()
             clear()
         },
     ) {
         if (current == null) return@OverlayDialog
         val confirm: () -> Unit = {
+            if (current.destructive) haptics.reject() else haptics.confirm()
             clear()
             current.onConfirm?.invoke()
         }
         val dismiss: () -> Unit = {
+            haptics.tap()
             clear()
             current.onDismiss?.invoke()
         }
@@ -152,6 +157,7 @@ fun SoftCard(
     modifier: Modifier = Modifier,
     cornerRadius: Int = 16,
     insidePadding: Int = 16,
+    color: Color = AppTheme.colors.card,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     Card(
@@ -159,7 +165,7 @@ fun SoftCard(
         cornerRadius = cornerRadius.dp,
         insideMargin = PaddingValues(insidePadding.dp),
         colors = CardDefaults.defaultColors(
-            color = AppTheme.colors.card,
+            color = color,
             contentColor = AppTheme.colors.ink,
         ),
         content = content,
@@ -190,8 +196,12 @@ fun EmptyStateCard(
             fontWeight = FontWeight.Normal,
         )
         if (actionLabel != null && onAction != null) {
+            val haptics = LocalAppHaptics.current
             Button(
-                onClick = onAction,
+                onClick = {
+                    haptics.tap()
+                    onAction()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 16.dp),
@@ -210,8 +220,12 @@ fun PrimaryActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val haptics = LocalAppHaptics.current
     Button(
-        onClick = onClick,
+        onClick = {
+            haptics.tap()
+            onClick()
+        },
         modifier = modifier,
         enabled = enabled,
         colors = ButtonDefaults.buttonColorsPrimary(),
@@ -234,9 +248,13 @@ fun SecondaryActionButton(
     destructive: Boolean = false,
 ) {
     val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
     TextButton(
         text = text,
-        onClick = onClick,
+        onClick = {
+            haptics.tap()
+            onClick()
+        },
         modifier = modifier,
         enabled = enabled,
         colors = if (destructive) {

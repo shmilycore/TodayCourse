@@ -1,6 +1,6 @@
 # 隐私与安全说明
 
-TodayCourse 的数据边界很简单：**所有学习数据与凭据只存在这台手机上；应用只在用户点击同步时访问学校教务的两个域名。**
+TodayCourse 的数据边界很简单：**所有学习数据与凭据只存在这台手机上。** 应用访问网络只有两类场景：一是主动登录同步、手动同步，或开启自动同步且已保存凭据时打开应用 / 回到前台（距上次同步满 30 分钟）时访问学校教务的两个域名；二是开启自动更新检查时（默认开启，最多每 24 小时一次）或用户手动点击“检查更新”时，读取公开的版本清单，并在用户确认后下载更新 APK。更新请求不携带任何用户数据。
 
 漏洞报告与安全披露流程见仓库根目录的 [SECURITY.md](../SECURITY.md)。
 
@@ -8,9 +8,9 @@ TodayCourse 的数据边界很简单：**所有学习数据与凭据只存在这
 
 | 项目 | 配置 | 说明 |
 | --- | --- | --- |
-| 权限 | 仅 `android.permission.INTERNET` | 没有存储、通讯录、定位、相机、通知等权限 |
+| 权限 | `android.permission.INTERNET`、`android.permission.REQUEST_INSTALL_PACKAGES` | 后者仅在用户确认更新后调起系统安装器时使用；没有存储、通讯录、定位、相机、通知等权限 |
 | AndroidX 内部权限 | `com.todaycourse.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | 依赖库自动生成的签名级权限，不会向用户弹窗，也不对外暴露组件 |
-| 导出组件 | 仅 `MainActivity`（launcher） | 没有 Service、Receiver、Provider 或 Deep Link |
+| 导出组件 | 仅 `MainActivity`（launcher） | `FileProvider` 为 `exported=false`、`grantUriPermissions=true`，authority `com.todaycourse.app.fileprovider`，只暴露更新 APK 所需的 `external-files-path/Download/`（及内部 `files/updates/` 回退目录），安装时临时授予读取权限 |
 | 备份 | `allowBackup=false`、`fullBackupContent=false` | 禁止 Android 自动云备份与 adb backup |
 | 数据迁移 | `dataExtractionRules` 排除全部 cloud-backup / device-transfer | root、file、database、sharedpref、external 均不参与系统迁移 |
 | 明文流量 | `usesCleartextTraffic=false`，网络安全配置仅对两个学校域名放行 HTTP | 其他域名强制 HTTPS 且不在白名单内无法访问 |
@@ -19,7 +19,8 @@ TodayCourse 的数据边界很简单：**所有学习数据与凭据只存在这
 
 | 数据 | 位置 | 保护 |
 | --- | --- | --- |
-| 课表、考试、成绩、学期、主题、最近同步结果 | `files/todaycourse-state.json`（应用私有） | 普通 JSON，文件权限由 Android 应用沙箱隔离；无外部存储副本 |
+| 课表、考试、成绩、学期、主题、最近同步结果、自动同步、教师教室显示与更新检查偏好 | `files/todaycourse-state.json`（应用私有） | 普通 JSON，文件权限由 Android 应用沙箱隔离；无外部存储副本 |
+| 已下载的更新包 | `getExternalFilesDir(DIRECTORY_DOWNLOADS)/TodayCourse-<版本名>.apk`（应用专属外部目录 `Android/data/com.todaycourse.app/files/Download/`） | 由系统 `DownloadManager` 写入，仅本应用可读；安装时经 FileProvider 临时授权给系统安装器；取消下载、校验失败或“删除全部本地数据”时清理 |
 | 原子写入临时文件 | 同目录 `todaycourse-state.json.tmp` | 写入完成后重命名替换；异常时清理 |
 | 损坏文件备份 | 同目录 `todaycourse-state.unreadable.json` | 只在原状态文件无法解析时保留，用于人工恢复；删除全部数据时一并删除 |
 | 已保存的学号与密码 | `SharedPreferences` 文件 `todaycourse_secure` 中的 `credentials` 密文 | AES-256-GCM 加密，密钥保存在 Android Keystore，别名 `todaycourse.credentials.v1`；不存明文 |
@@ -38,17 +39,24 @@ TodayCourse 的数据边界很简单：**所有学习数据与凭据只存在这
 
 ## 网络访问边界
 
-允许的主机只有：
+允许的主机与用途：
 
 - `authserver.lzzy.net`：统一身份认证（CAS）登录页与登录表单提交
 - `zfjw.lzzy.net`：正方教务课表、考试、成绩接口
+- `gitee.com`（主源，`starrycore/today-course` 的 `main` / `master` 分支）：读取公开的 `update.json`
+- `raw.githubusercontent.com` 与 `cdn.jsdelivr.net`（备用）：读取仓库根目录公开的 `update.json`
+- `api.github.com`：此前清单源都不可用时读取 `repos/shmilycore/TodayCourse/releases` 公开接口兜底
+- 更新清单/Release 中的 APK 下载地址：只接受 `https://`，由系统 `DownloadManager` 下载；优先尝试 Gitee Release 附件（`gitee.com`），再尝试 GitHub Release 附件（`github.com`，会重定向到 GitHub 的 HTTPS 对象存储）
 
-约束实现：
+教务与更新客户端的约束分别实现：
 
-- `JwcClient` 自己维护内存 Cookie，按主机存储；关闭 OkHttp 自动重定向（`followRedirects(false)`、`followSslRedirects(false)`），手动跟随最多 8 跳，每一跳先用白名单校验目标 URL，再决定是否继续。
-- 只允许 `http` 与 `https` 方案；协议、主机不在列表内直接拒绝。重定向到其他域名会立刻停止。
-- 所有请求由 `NetworkSecurityConfig` 二次兜底：平台只对这两个域名允许明文流量。
-- 请求不带任何第三方 SDK、广告 ID、设备指纹或分析参数；除学校表单字段外只发送常规请求头。
+- `JwcClient` 自己维护内存 Cookie，按主机存储；关闭 OkHttp 自动重定向（`followRedirects(false)`、`followSslRedirects(false)`），手动跟随最多 8 跳，每一跳先用白名单校验目标 URL，再决定是否继续；只允许 `http` 与 `https` 方案，协议、主机不在列表内直接拒绝。
+- `UpdateClient` 只请求代码中硬编码的 HTTPS 清单/API 地址（Gitee 主源与 master 兼容地址、GitHub Raw、jsDelivr、GitHub API）；`UpdateManifestParser` 拒绝非 `https://` 的 APK 地址，并校验版本代码为正整数、版本名非空。
+- 系统 `NetworkSecurityConfig` 二次兜底：只对两个学校域名允许明文流量，其他域名强制 HTTPS。
+- 请求不带任何第三方 SDK、广告 ID、设备指纹或分析参数；更新请求不携带学号、密码、安装 ID 或任何自定义标识，只发送常规请求头。
+- 自动同步默认开启，但只在已保存凭据、且距上次同步满 30 分钟时由打开应用或回到前台触发；它静默执行，不弹出登录对话框，不读取未保存的输入框内容，也不会绕过“记住学号密码”的加密存储。关闭自动同步或删除登录信息后不会再有后台触发。
+- 自动更新检查默认开启，最多每 24 小时静默一次，失败不打扰用户；关闭开关后仅在手动点击“检查更新”时联网。
+- 更新包安装前 `UpdateInstaller` 校验：可选 SHA-256 与文件大小、包名等于 `com.todaycourse.app`、`longVersionCode` 等于清单版本代码、下载 APK 的签名证书摘要集合与当前已安装应用完全一致且非空；任一不满足都拒绝调起安装器。系统安装器仍会独立校验签名并覆盖升级，应用不会静默安装。
 - 同步失败时返回中文错误信息，不包含服务器原始 HTML 或堆栈。
 
 ### 明文 HTTP 的现实风险
@@ -59,11 +67,11 @@ TodayCourse 的数据边界很简单：**所有学习数据与凭据只存在这
 
 设置页“数据与隐私”提供：
 
-- **删除课表**：清空全部课程（含手动添加的课程），保留考试与成绩。
+- **删除课表**：清空全部课程，保留考试与成绩。
 - **删除考试**：清空考试记录。
 - **删除成绩**：清空成绩记录。
 - **删除登录信息**：删除加密凭据与 Keystore 密钥，关闭“记住学号密码”状态，清除预填学号。
-- **删除全部本地数据**：删除状态文件、临时文件、损坏备份、凭据偏好文件（`clear()`）及 Keystore 密钥，再写入一份只含默认学期与系统主题的空白状态；同时把内存状态重置为刚安装时的样子。
+- **删除全部本地数据**：删除状态文件、临时文件、损坏备份、凭据偏好文件（`clear()`）、Keystore 密钥与已下载的更新包，取消进行中的下载，再写入一份只含默认学期与系统主题的空白状态；同时把内存状态重置为刚安装时的样子。
 
 删除操作前均有确认对话框；删除完成后界面立即更新，没有“仅隐藏”或延迟清理逻辑。若用户在删除前已经通过其他应用或 root 权限复制了私有目录文件，TodayCourse 无法召回，但密文凭据在没有同一设备 Keystore 私钥时无法解密。
 
@@ -71,5 +79,6 @@ TodayCourse 的数据边界很简单：**所有学习数据与凭据只存在这
 
 - 同步响应在内存中解析，不落地缓存；因此断网时只能看到上次成功同步后保存的本地状态。
 - 应用不提供应用锁、生物识别或截图禁用；需要此类保护时可依赖系统锁屏与 Android 私有工作资料。
-- 仓库不包含任何签名密钥或密码：`keystore.properties`、`*.jks`、`local.properties` 与构建产物均由 `.gitignore` 排除，并有 `.githooks/pre-commit` 兜底拦截。`1.0.0.0` 的本地开发密钥仅用于本地构建的 APK，不随 Git 仓库或 GitHub Releases 发布；正式发布请通过 GitHub Actions Secrets 注入自己的 `TODAYCOURSE_*` 签名变量，避免他人用同一密钥签出“可覆盖安装”的恶意更新。
+- 仓库不包含任何签名密钥或密码：`keystore.properties`、`*.jks`、`local.properties` 与构建产物均由 `.gitignore` 排除，并有 `.githooks/pre-commit` 兜底拦截。`1.0.0.0`、`1.0.1.0` 与未发布的 `1.0.0.2.Beta` 至 `1.0.0.7.Beta` 使用的本地开发密钥仅用于本地构建的 APK，不随 Git 仓库或 GitHub Releases 发布；正式发布请通过 GitHub Actions Secrets 注入自己的 `TODAYCOURSE_*` 签名变量，避免他人用同一密钥签出“可覆盖安装”的恶意更新。
 - 应用不接入任何第三方崩溃或统计服务，因此开发者不会自动收到线上崩溃；排障依赖用户描述与本地 logcat。
+- 应用内更新没有自建服务器，也没有独立的后端签名；安全性依赖 Gitee、GitHub 与 jsDelivr 的 HTTPS、静态清单中的 SHA-256、包名/版本代码/当前签名证书一致性校验，以及 Android 系统安装器对 APK 签名的最终校验。Gitee 镜像与 GitHub 必须发布同一份清单和同一签名 APK；同步到任一侧的 `update.json` 时都不得省略校验字段或降低上述校验。

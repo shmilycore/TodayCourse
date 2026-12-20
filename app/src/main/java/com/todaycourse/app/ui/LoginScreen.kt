@@ -1,6 +1,5 @@
 package com.todaycourse.app.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,15 +53,11 @@ fun LoginScreen(
     onClose: () -> Unit,
 ) {
     val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
     val scope = rememberCoroutineScope()
     val syncing = controller.syncing
     val state = controller.state
-    val hasSaved = controller.hasSavedCredentials
     val savedStudentId = controller.savedStudentId
-
-    BackHandler {
-        if (!syncing) onClose()
-    }
 
     var studentId by remember { mutableStateOf(savedStudentId) }
     var password by remember { mutableStateOf(TextFieldValue("")) }
@@ -77,8 +72,12 @@ fun LoginScreen(
             val sid = studentId.trim()
             val pwd = password.text
             when {
-                sid.isEmpty() -> errorMessage = "请输入学号。"
+                sid.isEmpty() -> {
+                    haptics.reject()
+                    errorMessage = "请输入学号。"
+                }
                 pwd.isEmpty() && !(controller.hasSavedCredentials && controller.savedStudentId == sid) -> {
+                    haptics.reject()
                     errorMessage = if (controller.hasSavedCredentials) {
                         "更换学号后需要重新输入密码。"
                     } else {
@@ -87,9 +86,11 @@ fun LoginScreen(
                 }
                 else -> {
                     errorMessage = null
+                    haptics.confirm()
                     scope.launch {
                         val notice = controller.sync(sid, pwd, controller.state.rememberCredentials)
                         if (notice.title.startsWith("请填写")) {
+                            haptics.reject()
                             errorMessage = notice.detail
                         } else {
                             val closeOnConfirm: (() -> Unit)? = if (notice.ok) onClose else null
@@ -113,7 +114,15 @@ fun LoginScreen(
                 color = colors.background,
                 titleColor = colors.ink,
                 navigationIcon = {
-                    IconButton(onClick = { if (!syncing) onClose() }, enabled = !syncing) {
+                    IconButton(
+                        onClick = {
+                            if (!syncing) {
+                                haptics.tap()
+                                onClose()
+                            }
+                        },
+                        enabled = !syncing,
+                    ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                             contentDescription = "返回",
@@ -201,7 +210,13 @@ fun LoginScreen(
                 ),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 trailingIcon = {
-                    IconButton(onClick = { showPassword = !showPassword }, enabled = !syncing) {
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            showPassword = !showPassword
+                        },
+                        enabled = !syncing,
+                    ) {
                         Icon(
                             imageVector = if (showPassword) {
                                 MiuixIcons.Symbol.Hide.toImageVector()
@@ -255,7 +270,10 @@ fun LoginScreen(
                     Switch(
                         checked = state.rememberCredentials,
                         onCheckedChange = { checked ->
-                            if (!syncing) controller.setRememberCredentials(checked)
+                            if (!syncing) {
+                                haptics.tick()
+                                controller.setRememberCredentials(checked)
+                            }
                         },
                         enabled = !syncing,
                     )

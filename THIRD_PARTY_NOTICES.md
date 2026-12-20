@@ -4,7 +4,7 @@ TodayCourse 自身源码采用 [MIT 许可证](LICENSE) 授权。Android 应用�
 
 | 组件 | 用途 | 许可证 |
 | --- | --- | --- |
-| [Miuix](https://github.com/compose-miuix-ui/miuix)（`top.yukonga.miuix.kmp:miuix-ui-android`、`miuix-icons-symbol-android` 0.9.5-rc06） | 界面组件、图标与主题基础 | Apache License 2.0 |
+| [Miuix](https://github.com/compose-miuix-ui/miuix)（`top.yukonga.miuix.kmp:miuix-ui-android`、`miuix-icons-symbol-android`、`miuix-glass-android`、`miuix-blur-android` 0.9.5-rc06） | 界面组件、图标、玻璃底栏/顶栏、背景模糊与主题基础 | Apache License 2.0 |
 | [AndroidX / Jetpack Compose](https://developer.android.com/jetpack/androidx)（`activity-compose` 1.13.1 及其传递依赖） | Activity 集成、Compose 运行时与界面、生命周期、图形 | Apache License 2.0 |
 | [Kotlin 与 kotlinx.coroutines](https://kotlinlang.org/)（2.5.0 / 1.10.2） | 编程语言、编译器插件与协程 | Apache License 2.0 |
 | [OkHttp](https://square.github.io/okhttp/) 4.12.0 | 教务统一认证、登录与查询所用的 HTTP 客户端 | Apache License 2.0 |

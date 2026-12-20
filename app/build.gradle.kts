@@ -44,8 +44,8 @@ android {
         applicationId = "com.todaycourse.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = 10000
-        versionName = "1.0.0.0"
+        versionCode = 10100
+        versionName = "1.0.1.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -66,6 +66,10 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
@@ -89,6 +93,8 @@ android {
 dependencies {
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-glass-android:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc06")
     implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:0.9.5-rc06")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

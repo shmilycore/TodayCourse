@@ -43,4 +43,11 @@ class AppStateLogicTest {
         assertEquals("2026-08-01", addMonthsIso("2026-12-20", -4))
         assertEquals(null, addMonthsIso("not-a-date", 1))
     }
+
+    @Test
+    fun hapticFeedbackIsOffByDefault() {
+        assertFalse(AppState().hapticFeedbackEnabled)
+        assertTrue(AppState().autoSyncEnabled)
+        assertFalse(AppState().showCourseDetails)
+    }
 }

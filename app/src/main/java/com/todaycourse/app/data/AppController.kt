@@ -4,15 +4,18 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.todaycourse.app.BuildConfig
 import com.todaycourse.app.core.Course
 import com.todaycourse.app.core.defaultTermStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -22,12 +25,37 @@ data class SyncNotice(
     val detail: String,
 )
 
+/** Throttles silent auto syncs so opening the app repeatedly does not hammer the school portal. */
+object AutoSyncPolicy {
+    const val MinIntervalMinutes = 30L
+
+    fun shouldSync(
+        enabled: Boolean,
+        hasSavedCredentials: Boolean,
+        syncing: Boolean,
+        lastSyncAt: String,
+        now: LocalDateTime = LocalDateTime.now(),
+    ): Boolean {
+        if (!enabled || !hasSavedCredentials || syncing) return false
+        val last = runCatching { LocalDateTime.parse(lastSyncAt) }.getOrNull() ?: return true
+        val elapsed = Duration.between(last, now).toMinutes()
+        return elapsed >= MinIntervalMinutes || elapsed < 0
+    }
+}
+
 class AppController(context: Context) {
     private val appContext = context.applicationContext
     private val store = AppStateStore(File(appContext.filesDir, "todaycourse-state.json"))
     private val secureStore = SecureStore(appContext)
     private val jwcClient = JwcClient()
+    private val updateClient = UpdateClient()
+    private val updateDownloader = UpdateDownloader(appContext)
+    private val updateInstaller = UpdateInstaller(appContext)
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private var updateDownloadJob: Job? = null
+    private var updateDownloadId: Long? = null
+    private var pendingUpdateFile: File? = null
 
     private val initialSaved = secureStore.readCredentials()
 
@@ -51,6 +79,18 @@ class AppController(context: Context) {
         savedSyncNotice = null
     }
 
+    /** Update check / download state shared by the About page and the Miuix update dialog. */
+    var updateState by mutableStateOf(UpdateUiState())
+        private set
+
+    /** Result of a manual check (up to date / failure), consumed by the root dialog host. */
+    var manualUpdateNotice by mutableStateOf<UpdateNotice?>(null)
+        private set
+
+    fun consumeManualUpdateNotice() {
+        manualUpdateNotice = null
+    }
+
     private fun persist(next: AppState) {
         state = next
         runCatching { store.save(next) }
@@ -59,6 +99,249 @@ class AppController(context: Context) {
     fun setThemeMode(mode: String) {
         val safe = if (mode == "light" || mode == "dark") mode else "system"
         if (safe != state.themeMode) persist(state.copy(themeMode = safe))
+    }
+
+    fun setShowCourseDetails(enabled: Boolean) {
+        if (state.showCourseDetails == enabled && state.courseDetailPromptSeen) return
+        persist(state.copy(showCourseDetails = enabled, courseDetailPromptSeen = true))
+    }
+
+    fun dismissCourseDetailPrompt() {
+        if (!state.courseDetailPromptSeen) persist(state.copy(courseDetailPromptSeen = true))
+    }
+
+    fun setAutoSync(enabled: Boolean) {
+        if (state.autoSyncEnabled == enabled) return
+        persist(state.copy(autoSyncEnabled = enabled))
+        if (enabled) maybeAutoSync()
+    }
+
+    /** Motor feedback is opt-in and stays off until the user turns it on in settings. */
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        if (state.hapticFeedbackEnabled == enabled) return
+        persist(state.copy(hapticFeedbackEnabled = enabled))
+    }
+
+    fun setAutoUpdateCheckEnabled(enabled: Boolean) {
+        if (state.autoUpdateCheckEnabled == enabled) return
+        persist(state.copy(autoUpdateCheckEnabled = enabled))
+        if (enabled) maybeAutoCheckUpdate()
+    }
+
+    /** Silent once-per-day check on launch/resume; never shows a dialog unless an update exists. */
+    fun maybeAutoCheckUpdate() {
+        if (isUpdateBusy() ||
+            updateState.phase == UpdatePhase.Available ||
+            updateState.phase == UpdatePhase.NeedsPermission ||
+            updateState.phase == UpdatePhase.ReadyToInstall
+        ) return
+        if (!UpdatePolicy.shouldAutoCheck(
+                enabled = state.autoUpdateCheckEnabled,
+                lastCheckAt = state.lastUpdateCheckAt,
+            )
+        ) return
+        launchUpdateCheck(manual = false)
+    }
+
+    fun checkForUpdate(manual: Boolean = true) {
+        if (isUpdateBusy()) return
+        if (manual) launchUpdateCheck(manual = true) else maybeAutoCheckUpdate()
+    }
+
+    private fun isUpdateBusy(): Boolean =
+        updateState.phase == UpdatePhase.Checking ||
+            updateState.phase == UpdatePhase.Downloading ||
+            updateState.phase == UpdatePhase.Verifying
+
+    private fun launchUpdateCheck(manual: Boolean) {
+        if (isUpdateBusy()) return
+        updateState = updateState.copy(
+            phase = UpdatePhase.Checking,
+            message = null,
+            progress = null,
+            promptVisible = false,
+        )
+        appScope.launch {
+            val latest = withContext(Dispatchers.IO) { updateClient.fetchLatest() }
+            val now = LocalDateTime.now().withNano(0).toString()
+            persist(state.copy(lastUpdateCheckAt = now))
+
+            if (latest != null && UpdatePolicy.isNewer(latest.versionCode, BuildConfig.VERSION_CODE)) {
+                updateState = UpdateUiState(
+                    phase = UpdatePhase.Available,
+                    info = latest,
+                    promptVisible = true,
+                )
+            } else if (latest != null) {
+                updateState = UpdateUiState(phase = UpdatePhase.UpToDate)
+                if (manual) {
+                    manualUpdateNotice = UpdateNotice(
+                        ok = true,
+                        title = "已是最新版本",
+                        detail = "当前版本 ${BuildConfig.VERSION_NAME} 已是最新。",
+                    )
+                }
+            } else if (manual) {
+                updateState = UpdateUiState(
+                    phase = UpdatePhase.Failed,
+                    message = "无法连接更新服务，请检查网络后重试。",
+                )
+                manualUpdateNotice = UpdateNotice(
+                    ok = false,
+                    title = "检查更新失败",
+                    detail = "无法连接更新服务，请检查网络后重试。",
+                )
+            } else {
+                updateState = UpdateUiState(phase = UpdatePhase.Idle)
+            }
+        }
+    }
+
+    fun showUpdatePrompt() {
+        if (updateState.info != null) updateState = updateState.copy(promptVisible = true)
+    }
+
+    fun dismissUpdatePrompt() {
+        if (isUpdateBusy()) return
+        updateState = updateState.copy(promptVisible = false)
+    }
+
+    fun startUpdateDownload() {
+        val info = updateState.info ?: return
+        if (isUpdateBusy()) return
+
+        updateDownloadJob?.cancel()
+        updateDownloadId?.let { updateDownloader.cancel(it) }
+        updateDownloadId = null
+        pendingUpdateFile = null
+        updateDownloader.cleanup()
+        updateState = UpdateUiState(
+            phase = UpdatePhase.Downloading,
+            info = info,
+            progress = 0f,
+            promptVisible = true,
+        )
+
+        val file = updateDownloader.fileFor(info.versionName)
+        updateDownloadJob = appScope.launch {
+            for (url in info.apkUrls) {
+                var activeId: Long? = null
+                try {
+                    val id = updateDownloader.enqueue(url, file)
+                    activeId = id
+                    updateDownloadId = id
+                    updateDownloader.await(id, file, info.size) { progress ->
+                        if (updateState.phase == UpdatePhase.Downloading) {
+                            updateState = updateState.copy(progress = progress)
+                        }
+                    }
+                    updateDownloadId = null
+                    updateState = updateState.copy(phase = UpdatePhase.Verifying, progress = 1f)
+
+                    val verifyError = withContext(Dispatchers.IO) {
+                        updateInstaller.verifyArchive(file, info, BuildConfig.VERSION_CODE)
+                    }
+                    if (verifyError != null) {
+                        runCatching { file.delete() }
+                        pendingUpdateFile = null
+                        updateState = UpdateUiState(
+                            phase = UpdatePhase.Failed,
+                            info = info,
+                            message = verifyError,
+                            promptVisible = true,
+                        )
+                        return@launch
+                    }
+                    pendingUpdateFile = file
+                    installDownloadedUpdate()
+                    return@launch
+                } catch (e: CancellationException) {
+                    activeId?.let { updateDownloader.cancel(it) }
+                    throw e
+                } catch (_: Exception) {
+                    activeId?.let { updateDownloader.cancel(it) }
+                    updateDownloadId = null
+                    runCatching { file.delete() }
+                }
+            }
+            updateState = UpdateUiState(
+                phase = UpdatePhase.Failed,
+                info = info,
+                message = "下载失败，请检查网络或稍后重试。",
+                promptVisible = true,
+            )
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        val info = updateState.info ?: return
+        val id = updateDownloadId
+        updateDownloadId = null
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        id?.let { updateDownloader.cancel(it) }
+        runCatching { updateDownloader.fileFor(info.versionName).delete() }
+        pendingUpdateFile = null
+        updateState = UpdateUiState(
+            phase = UpdatePhase.Available,
+            info = info,
+            promptVisible = true,
+        )
+    }
+
+    /** Called after a download is verified, from the About page or the update dialog. */
+    fun installDownloadedUpdate() {
+        val info = updateState.info ?: return
+        val file = pendingUpdateFile
+        if (file == null || !file.exists()) {
+            pendingUpdateFile = null
+            updateState = UpdateUiState(
+                phase = UpdatePhase.Failed,
+                info = info,
+                message = "安装包不存在，请重新下载。",
+                promptVisible = true,
+            )
+            return
+        }
+        if (!updateInstaller.canInstall()) {
+            updateState = updateState.copy(
+                phase = UpdatePhase.NeedsPermission,
+                message = "需要允许 TodayCourse 安装未知来源应用。",
+                promptVisible = true,
+            )
+            return
+        }
+        val error = updateInstaller.install(file)
+        if (error != null) {
+            updateState = UpdateUiState(
+                phase = UpdatePhase.Failed,
+                info = info,
+                message = error,
+                promptVisible = true,
+            )
+        } else {
+            updateState = updateState.copy(
+                phase = UpdatePhase.ReadyToInstall,
+                message = null,
+                promptVisible = false,
+            )
+        }
+    }
+
+    fun openInstallPermission() {
+        if (updateState.info == null) return
+        updateState = updateState.copy(
+            phase = UpdatePhase.NeedsPermission,
+            message = "需要允许 TodayCourse 安装未知来源应用。",
+            promptVisible = false,
+        )
+        updateInstaller.openInstallSettings()
+    }
+
+    /** When returning from the system "install unknown apps" screen, continue if granted. */
+    fun resumePendingInstall() {
+        if (updateState.phase != UpdatePhase.NeedsPermission) return
+        if (updateInstaller.canInstall()) installDownloadedUpdate()
     }
 
     fun setRememberCredentials(remember: Boolean) {
@@ -95,23 +378,6 @@ class AppController(context: Context) {
         if (fallback.isNotBlank()) persist(state.copy(termStart = fallback))
     }
 
-    fun saveCourse(course: Course) {
-        val normalized = course.copy(
-            name = course.name.trim(),
-            teacher = course.teacher.trim(),
-            room = course.room.trim(),
-            weeks = course.weeks.trim(),
-            note = course.note.trim(),
-            colorIndex = Math.floorMod(course.colorIndex, 6),
-        )
-        val next = state.courses.filterNot { it.id == normalized.id } + normalized
-        persist(state.copy(courses = next.sortedWith(courseOrder)))
-    }
-
-    fun deleteCourse(id: String) {
-        persist(state.copy(courses = state.courses.filterNot { it.id == id }))
-    }
-
     fun deleteAllCourses() {
         persist(state.copy(courses = emptyList()))
     }
@@ -132,6 +398,15 @@ class AppController(context: Context) {
     }
 
     fun clearAllData() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        updateDownloadId?.let { updateDownloader.cancel(it) }
+        updateDownloadId = null
+        pendingUpdateFile = null
+        updateDownloader.cleanup()
+        updateState = UpdateUiState()
+        manualUpdateNotice = null
+
         secureStore.wipeAll()
         hasSavedCredentials = false
         savedStudentId = ""
@@ -206,6 +481,31 @@ class AppController(context: Context) {
         if (syncing) return
         appScope.launch {
             savedSyncNotice = syncSaved()
+        }
+    }
+
+    /**
+     * Silent auto sync when the app opens or returns to the foreground.
+     * Runs at most once every [AutoSyncPolicy.MinIntervalMinutes] and only with saved credentials.
+     * The result is written to the local state and surfaced in Settings instead of a dialog.
+     */
+    fun maybeAutoSync() {
+        if (!AutoSyncPolicy.shouldSync(
+                enabled = state.autoSyncEnabled,
+                hasSavedCredentials = hasSavedCredentials,
+                syncing = syncing,
+                lastSyncAt = state.lastSyncAt,
+            )
+        ) return
+        appScope.launch {
+            if (!AutoSyncPolicy.shouldSync(
+                    enabled = state.autoSyncEnabled,
+                    hasSavedCredentials = hasSavedCredentials,
+                    syncing = syncing,
+                    lastSyncAt = state.lastSyncAt,
+                )
+            ) return@launch
+            syncSaved()
         }
     }
 

@@ -1,0 +1,21 @@
+{
+  "versionCode": 10100,
+  "versionName": "1.0.1.0",
+  "apkUrls": [
+    "https://gitee.com/starrycore/today-course/releases/download/v1.0.1.0/TodayCourse-1.0.1.0.apk",
+    "https://github.com/shmilycore/TodayCourse/releases/download/v1.0.1.0/TodayCourse-1.0.1.0.apk"
+  ],
+  "sha256": "006bf8d1ce63c74f27ad6c40f000e0cc268025b936c2efe8ebe61041192597ae",
+  "size": 30714792,
+  "changelog": [
+    "无服务器应用内更新：Gitee starrycore/today-course 为主源，依次回退 GitHub Raw、jsDelivr 镜像与 GitHub Releases API；提示新版本后由 DownloadManager 下载 APK，校验 SHA-256、文件大小、包名、版本代码与当前签名证书一致后通过 FileProvider 调起系统安装器。",
+    "“关于”页更新卡片：自动检查更新开关（默认开启，每 24 小时最多一次）、当前版本与检查状态、新版本号/大小/更新日志摘要，以及检查、查看、继续安装等操作。",
+    "蓝白主题与 Miuix Glass 界面：#FAFAFA 背景、#2563EB 强调色、蓝白启动图标、悬浮玻璃底栏与顶部渐进模糊，支持跟随系统 / 浅色 / 深色。",
+    "全局触感反馈：覆盖栏目切换、周次箭头与滑动阈值、打开课程详情、考试栏目切换、开关与选项、确认和删除弹窗、预测性返回结束；默认关闭，可在“设置 → 交互与触感”开启并试用。",
+    "动效与预测性返回：底部栏目切换横向滑入滑出 + 淡入淡出；登录页与设置二级页一镜到底层叠转场；Android 13+ 预测性返回跟手动画；考试页顶部切换指示器滑动与列表淡入上移。",
+    "设置页六模块与独立二级页：教务账户、学期与周次、外观、交互与触感、数据与隐私、关于；每个二级页拥有独立返回按钮、滚动状态与渐进模糊。",
+    "课表改为只读：移除右上角添加按钮、空课表“手动添加课程”入口、全屏课程编辑页与单门课程删除功能；空白格不可点击，课程信息不可修改。",
+    "点击课程改为 Miuix 半屏只读详情（OverlayBottomSheet），教师、教室、星期、节次、时间、周次、备注逐项单行显示。"
+  ],
+  "publishedAt": "2026-12-20"
+}
