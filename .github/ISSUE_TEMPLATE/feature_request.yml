@@ -1,0 +1,51 @@
+name: 功能建议 / Feature request
+description: 提出与课表、考试、成绩或隐私安全相关的新想法
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先了解 TodayCourse 的范围：只保留**课表、考试、成绩**以及必要的登录、设置与本地数据管理。
+        校园墙、社交、天气、地图、广告、会员或云同步等功能不在项目范围内。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 你目前遇到的具体场景或不便是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议的方案
+      description: 你希望应用怎样表现或操作？如涉及界面，请说明是否符合 Miuix + unslop 的克制风格
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的替代方案（可选）
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及区域
+      options:
+        - 课表
+        - 考试
+        - 成绩
+        - 教务同步
+        - 设置与外观
+        - 隐私、安全与本地数据
+        - 文档与构建
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我确认该建议不要求上传云端、增加广告 / 会员 / 社交功能，或增加不必要的系统权限
+          required: true

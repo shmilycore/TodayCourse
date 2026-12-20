@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome mask for themed icons: timetable sheet outline, period rules and today dot. -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineJoin="round"
+        android:pathData="M46,27 H62 A8,8 0 0 1 70,35 V73 A8,8 0 0 1 62,81 H46 A8,8 0 0 1 38,73 V35 A8,8 0 0 1 46,27 Z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M44,38 H64 M44,49 H64 M44,64 H64 M51,46 V71 M58,46 V71" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54.5,56.5 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
+</vector>

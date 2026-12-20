@@ -1,0 +1,24 @@
+[package]
+name = "todaycourse_core"
+version = "1.0.0"
+edition = "2021"
+description = "Local-first domain core for TodayCourse: semester weeks, schedule, grades and JWC/CAS parsing."
+license = "MIT"
+
+[lib]
+name = "todaycourse_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+jni = { version = "0.21", default-features = false }
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

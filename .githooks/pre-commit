@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Blocks accidental commits of secrets, signing material, APKs and generated native libs.
+# Enable with: git config core.hooksPath .githooks
+set -euo pipefail
+
+blocked="$(git diff --cached --name-only --diff-filter=ACM | grep -E \
+  '(^|/)(keystore\.properties|local\.properties|\.env(\..+)?)$|\.(jks|keystore|p12|pfx|pem|key|apk|aab)$|(^|/)dist/|(^|/)app/src/main/jniLibs/.*\.so$' \
+  || true)"
+
+if [[ -n "$blocked" ]]; then
+  echo "Refusing to commit files that must stay local:" >&2
+  echo "$blocked" | sed 's/^/  - /' >&2
+  echo "Unstage them with: git restore --staged <file>" >&2
+  exit 1
+fi

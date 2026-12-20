@@ -1,0 +1,92 @@
+package com.todaycourse.app.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class FormattingTest {
+    @Test
+    fun periodTimesMatchSchoolSchedule() {
+        assertEquals(12, TimeSlots.starts.size)
+        assertEquals(12, TimeSlots.ends.size)
+        assertEquals(8 * 60 + 20, TimeSlots.minutesOf("08:20"))
+        assertEquals(500, TimeSlots.startMinutes(1))
+        assertEquals(540, TimeSlots.endMinutes(1))
+        assertEquals(21 * 60 + 40, TimeSlots.endMinutes(12))
+        assertNull(TimeSlots.minutesOf("25:00"))
+    }
+
+    @Test
+    fun periodLabelIsCompact() {
+        assertEquals("1–2 节", TimeSlots.periodLabel(1, 2))
+        assertEquals("3 节", TimeSlots.periodLabel(3, 3))
+    }
+
+    @Test
+    fun manualWeekValidationAcceptsSupportedForms() {
+        assertTrue(isValidWeeksInput(""))
+        assertTrue(isValidWeeksInput("   "))
+        assertTrue(isValidWeeksInput("1-16周"))
+        assertTrue(isValidWeeksInput("1-16周(单)"))
+        assertTrue(isValidWeeksInput("1-8,10-16周"))
+        assertTrue(isValidWeeksInput("1–8周、10–16周"))
+        assertTrue(isValidWeeksInput("2-10周(双)"))
+    }
+
+    @Test
+    fun manualWeekValidationRejectsGarbage() {
+        assertFalse(isValidWeeksInput("abc"))
+        assertFalse(isValidWeeksInput("周"))
+        assertFalse(isValidWeeksInput("1-16周<script>"))
+        assertFalse(isValidWeeksInput("-"))
+    }
+
+    @Test
+    fun colorIndexIsStableAndBounded() {
+        val first = courseColorIndex("计算机网络技术", "张老师", 1, 1)
+        val second = courseColorIndex("计算机网络技术", "张老师", 1, 1)
+        assertEquals(first, second)
+        assertTrue(first in 0..5)
+        assertTrue(courseColorIndex("高等数学", "李老师", 3, 5) in 0..5)
+    }
+
+    @Test
+    fun dateFormattingIsChineseAndReadable() {
+        assertEquals("12月20日 周日", formatDateWithWeekday("2026-12-20"))
+        assertEquals("12月20日", formatMonthDay("2026-12-20"))
+        assertEquals("12月14日 – 12月20日", formatWeekRange("2026-12-14", "2026-12-20"))
+        assertEquals("2026年12月28日 – 2027年1月3日", formatWeekRange("2026-12-28", "2027-01-03"))
+        assertEquals("2026 秋", termShortFromStart("2026-08-31"))
+        assertEquals("2026 春", termShortFromStart("2026-03-02"))
+        assertEquals("2026–2027 学年 · 秋季学期", termDisplayName(2026, true))
+        assertEquals("2025–2026 学年 · 春季学期", termDisplayName(2025, false))
+    }
+
+    @Test
+    fun syncTimestampFormatting() {
+        assertEquals("尚未同步", formatSyncTimestamp(""))
+        assertEquals("12月20日 09:05", formatSyncTimestamp("2026-12-20T09:05:00"))
+    }
+
+    @Test
+    fun examCountdownUsesCalendarDays() {
+        val today = LocalDate.now()
+        assertEquals("还有 3 天", examCountdownLabel(today.plusDays(3).toString(), "09:00"))
+        assertEquals("明天", examCountdownLabel(today.plusDays(1).toString(), "09:00"))
+        assertEquals("已结束", examCountdownLabel(today.minusDays(1).toString(), "09:00"))
+        assertEquals("时间待定", examCountdownLabel("", "09:00"))
+        assertEquals(3L, daysUntil(today.plusDays(3).toString()))
+    }
+
+    @Test
+    fun weeksDisplayFallsBackToEveryWeek() {
+        assertEquals("每周", weeksDisplay(""))
+        assertEquals("每周", weeksDisplay("   "))
+        assertEquals("1-16周(单)", weeksDisplay(" 1-16周(单) "))
+        assertNotNull(weeksDisplay("1-8周"))
+    }
+}
