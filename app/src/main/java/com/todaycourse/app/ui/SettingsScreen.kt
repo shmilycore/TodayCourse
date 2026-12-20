@@ -430,7 +430,7 @@ fun SettingsScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "版本 1.0.0 · 支持 Android 11 至最新版本",
+                    text = "版本 1.0.0.0 · 支持 Android 11 至最新版本",
                     modifier = Modifier.padding(top = 2.dp),
                     color = colors.inkMuted,
                     fontSize = 12.sp,

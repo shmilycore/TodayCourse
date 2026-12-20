@@ -71,5 +71,5 @@ TodayCourse 的数据边界很简单：**所有学习数据与凭据只存在这
 
 - 同步响应在内存中解析，不落地缓存；因此断网时只能看到上次成功同步后保存的本地状态。
 - 应用不提供应用锁、生物识别或截图禁用；需要此类保护时可依赖系统锁屏与 Android 私有工作资料。
-- 仓库不包含任何签名密钥或密码：`keystore.properties`、`*.jks`、`local.properties` 与构建产物均由 `.gitignore` 排除，并有 `.githooks/pre-commit` 兜底拦截。1.0.0 的本地开发密钥仅用于本地构建的 APK，不随 Git 仓库或 GitHub Releases 发布；正式发布请通过 GitHub Actions Secrets 注入自己的 `TODAYCOURSE_*` 签名变量，避免他人用同一密钥签出“可覆盖安装”的恶意更新。
+- 仓库不包含任何签名密钥或密码：`keystore.properties`、`*.jks`、`local.properties` 与构建产物均由 `.gitignore` 排除，并有 `.githooks/pre-commit` 兜底拦截。`1.0.0.0` 的本地开发密钥仅用于本地构建的 APK，不随 Git 仓库或 GitHub Releases 发布；正式发布请通过 GitHub Actions Secrets 注入自己的 `TODAYCOURSE_*` 签名变量，避免他人用同一密钥签出“可覆盖安装”的恶意更新。
 - 应用不接入任何第三方崩溃或统计服务，因此开发者不会自动收到线上崩溃；排障依赖用户描述与本地 logcat。

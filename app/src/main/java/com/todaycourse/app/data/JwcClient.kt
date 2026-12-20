@@ -325,6 +325,6 @@ class JwcClient {
         private const val LOGIN_PAGE =
             "$AUTH_ORIGIN/authserver/login?service=http%3A%2F%2Fzfjw.lzzy.net%2Fsso%2Fjziotlogin"
         private const val USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 TodayCourse/1.0"
+            "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 TodayCourse/1.0.0.0"
     }
 }

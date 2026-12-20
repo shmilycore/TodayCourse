@@ -1,6 +1,6 @@
-name: 功能建议 / Feature request
+name: 功能建议
 description: 提出与课表、考试、成绩或隐私安全相关的新想法
-title: "[Feature] "
+title: "[建议] "
 labels: ["enhancement"]
 body:
   - type: markdown
