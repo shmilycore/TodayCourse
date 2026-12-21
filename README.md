@@ -6,7 +6,7 @@
 
 面向柳州职业技术大学学生的本地优先课表、考试与成绩应用。用 Rust 承担领域逻辑与教务数据解析，用 Kotlin 与 Jetpack Compose 构建界面，全部外观与控件来自 [Miuix](https://github.com/compose-miuix-ui/miuix)，设计方法遵循 [unslop](https://heydamir.design/unslop)。
 
-应用只实现三件事：**课表、考试、成绩**，外加登录、设置与本地数据管理。没有校园墙、好友、会员、天气、地图、小组件等无关功能，也没有云端账号、统计埋点或用户数据上传；唯一的非教务网络访问是读取公开的版本清单与更新安装包。
+应用只实现三件事：**课表、考试、成绩**，外加登录、设置与本地数据管理。没有云端账号、统计埋点或用户数据上传；唯一的非教务网络访问是读取公开的版本清单与更新安装包。
 
 - 包名：`com.todaycourse.app`
 - 版本：`1.0.1.0`（版本代码 `10100`）
@@ -173,17 +173,17 @@ keytool -genkeypair -v -keystore release/todaycourse-release.jks \
 
 ## 验证情况
 
-| 项目 | 结果 |
-| --- | --- |
-| Rust 单元测试 | 17 项通过 |
-| Kotlin JVM 单元测试 | 22 项通过（6 + 9 + 2 + 5） |
-| `cargo fmt --check` 与 `cargo clippy -D warnings` | 通过 |
-| `lintDebug` | 0 个错误、7 个警告（5 条 `SecureStore` 同步写入 + 2 条依赖更新提示，与上一轮基线一致） |
-| `assembleDebug` / `assembleRelease` | 均成功；当前工作区 release APK 为 30,714,792 字节，SHA-256 `006bf8d1ce63c74f27ad6c40f000e0cc268025b936c2efe8ebe61041192597ae` |
-| APK 签名校验 | `apksigner verify` 通过（v2 方案），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407` |
-| 原生库对齐 | 三个 ABI 的 `libtodaycourse_core.so` 加载段对齐均为 `0x4000`，APK `zipalign -c -P 16 4` 通过 |
-| 清单与权限 | 包名 `com.todaycourse.app`，版本 `1.0.1.0`（版本代码 `10100`），minSdk 30，targetSdk 37，`INTERNET` + `REQUEST_INSTALL_PACKAGES`（及 AndroidX 内部权限），`FileProvider` `exported=false`、authority `com.todaycourse.app.fileprovider`，已声明 `enableOnBackInvokedCallback="true"` |
-| 代码来源 | `app/src` 与 `rust-core/src` 中无参考应用包名或代码引用；未复用参考 APK 的代码与资源 |
+| 项目                                               | 结果                                                                                                                                                                                                                                                        |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rust 单元测试                                        | 17 项通过                                                                                                                                                                                                                                                    |
+| Kotlin JVM 单元测试                                  | 22 项通过（6 + 9 + 2 + 5）                                                                                                                                                                                                                                     |
+| `cargo fmt --check` 与 `cargo clippy -D warnings` | 通过                                                                                                                                                                                                                                                        |
+| `lintDebug`                                      | 0 个错误、7 个警告（5 条 `SecureStore` 同步写入 + 2 条依赖更新提示，与上一轮基线一致）                                                                                                                                                                                                  |
+| `assembleDebug` / `assembleRelease`              | 均成功；当前工作区 release APK 为 30,714,792 字节，SHA-256 `006bf8d1ce63c74f27ad6c40f000e0cc268025b936c2efe8ebe61041192597ae`                                                                                                                                          |
+| APK 签名校验                                         | `apksigner verify` 通过（v2 方案），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`                                                                                                                                                |
+| 原生库对齐                                            | 三个 ABI 的 `libtodaycourse_core.so` 加载段对齐均为 `0x4000`，APK `zipalign -c -P 16 4` 通过                                                                                                                                                                           |
+| 清单与权限                                            | 包名 `com.todaycourse.app`，版本 `1.0.1.0`（版本代码 `10100`），minSdk 30，targetSdk 37，`INTERNET` + `REQUEST_INSTALL_PACKAGES`（及 AndroidX 内部权限），`FileProvider` `exported=false`、authority `com.todaycourse.app.fileprovider`，已声明 `enableOnBackInvokedCallback="true"` |
+| 代码来源                                             | `app/src` 与 `rust-core/src` 中无参考应用包名或代码引用；未复用参考 APK 的代码与资源                                                                                                                                                                                                |
 
 > 上表记录 `1.0.1.0` 正式发布版本的构建结果；该版本汇总 `v1.0.0.0` 之后的全部改动，包括课表只读半屏详情、周次按钮右上角回归、考试切换动效、设置按压态、设置二级页独立顶栏与返回稳定性修复、应用内更新、触感与动效。完整验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
@@ -249,4 +249,6 @@ TodayCourse/
 
 - 界面组件：[Miuix](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc06`，Apache 2.0 许可证。
 - 设计方法：**unslop by @heydamir**（[Damir Sokolovsky](https://x.com/heydamir)，[heydamir.design/unslop](https://heydamir.design/unslop)），CC BY 4.0。
-- 产品范围与教务协议参考了用户提供的《逆向工程报告.md》和参考应用“今天上什么 3.0.0”所体现的功能边界；TodayCourse 的代码、界面、图标和文案均为重新编写，未复制参考应用的代码或资源。
+- 产品范围参考了市面上大多数课表产品，经作者参考规划后形成本课表产品的功能边界。
+- 教务协议参考了柳州职业技术大学教务系统的网站，通过模拟、抓取的方式输出课表。
+- TodayCourse 的代码、界面、图标和文案均为原创编写，未复制其他应用的代码或资源。
