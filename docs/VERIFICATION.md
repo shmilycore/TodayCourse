@@ -1,5 +1,26 @@
 # 构建与验证记录
 
+## 当前发布验证（1.0.2.0：正式版，汇总 v1.0.1.0 之后全部改动，已发布）
+
+- 验证日期：2026-12-22
+- 版本：TodayCourse `1.0.2.0`（版本代码 `10200`；上一正式发布为 `v1.0.1.0` / `10100`；`1.0.1.4.Beta` 至 `1.0.1.14.Beta` 为未发布的本地开发版本）
+- 状态：已提交、推送并同步发布到 GitHub（`shmilycore/TodayCourse`）与 Gitee（`starrycore/today-course`）
+- 当前工作区 release APK：`app/build/outputs/apk/release/app-release.apk`（本地副本 `dist/TodayCourse-1.0.2.0.apk`；`dist/` 被 Git 忽略，附件已上传到两侧 Release）
+- 文件大小：30,862,188 字节
+- SHA-256：`56e23b6852d2a880e6b62c68ebbb0897f7b7e3a5df0a9e857372186179307af7`
+- 版本配置：`app/build.gradle.kts` 的 `versionCode = 10200`、`versionName = "1.0.2.0"`。
+- 本轮内容：汇总 `v1.0.1.0` 之后的全部改动，包括学习通成绩、六套课表主题、考试加入课表、课表切周与周标题重做、考试页左右滑动切换、设置页常驻顶栏与二级页底栏隐藏动效、关于页文案更新，以及课表切周乱跳 / 卡顿 / 底栏变暗、设置返回按钮失效与位置偏移等修复。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 27 项通过：`AppStateLogicTest` 9、`FormattingTest` 11、`AutoSyncPolicyTest` 2、`UpdateLogicTest` 5；0 失败、0 错误 |
+| `:app:lintDebug` | 0 个错误、11 个警告 |
+| `:app:assembleRelease` | 成功；release APK 30,862,188 字节，SHA-256 `56e23b6852d2a880e6b62c68ebbb0897f7b7e3a5df0a9e857372186179307af7` |
+| APK 签名与版本 | `apksigner verify` 通过（v2 方案），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`aapt2 dump badging` 确认 `versionCode=10200`、`versionName=1.0.2.0` |
+| 模拟器走查（Android 17 / API 37，1080×2400） | 课表切周手势与箭头、周标题三态位置测量一致、考试页点击与左右滑动切换、设置二级页进出与返回按钮、悬浮底栏隐藏动画、关于页文案与版本号均正常；未出现崩溃 |
+
 ## 当前发布验证（1.0.1.0：正式版，汇总 v1.0.0.0 之后全部改动，已发布）
 
 - 验证日期：2026-12-20

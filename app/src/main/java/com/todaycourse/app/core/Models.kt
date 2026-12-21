@@ -91,6 +91,8 @@ data class Grade(
     val point: String,
     val kind: String,
     val term: String,
+    val source: String = "jwc",
+    val detail: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -100,6 +102,8 @@ data class Grade(
         .put("point", point)
         .put("kind", kind)
         .put("term", term)
+        .put("source", source)
+        .put("detail", detail)
 
     companion object {
         fun fromJson(obj: JSONObject): Grade = Grade(
@@ -110,6 +114,8 @@ data class Grade(
             point = obj.optString("point"),
             kind = obj.optString("kind"),
             term = obj.optString("term"),
+            source = obj.optString("source").ifBlank { "jwc" },
+            detail = obj.optString("detail"),
         )
     }
 }

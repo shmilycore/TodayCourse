@@ -120,6 +120,90 @@ fun examCountdownLabel(dateIso: String, startTime: String): String {
     }
 }
 
+const val MaxScheduleWeek = 60
+
+/** Zero-based pager page (0 = week 1) to the Monday ISO date of that week. */
+fun mondayForWeekPage(page: Int, termStart: String): String {
+    val base = runCatching { LocalDate.parse(termStart) }.getOrNull() ?: LocalDate.now()
+    val monday = base.minusDays((base.dayOfWeek.value - 1).toLong())
+    return monday.plusWeeks(page.coerceAtLeast(0).toLong()).toString()
+}
+
+/** Maps a Monday ISO date back to the zero-based week page, clamped to the available pages. */
+fun weekPageForMonday(
+    mondayIso: String,
+    termStart: String,
+    maxPages: Int = MaxScheduleWeek,
+): Int {
+    val safePages = maxPages.coerceAtLeast(1)
+    val monday = runCatching { LocalDate.parse(mondayIso) }.getOrNull() ?: return 0
+    val base = runCatching { LocalDate.parse(termStart) }.getOrNull() ?: return 0
+    val baseMonday = base.minusDays((base.dayOfWeek.value - 1).toLong())
+    val weekOffset = ChronoUnit.DAYS.between(baseMonday, monday) / 7
+    return weekOffset.coerceIn(0L, (safePages - 1).toLong()).toInt()
+}
+
+fun examTimeRange(exam: Exam): String {
+    return when {
+        exam.startTime.isNotBlank() && exam.endTime.isNotBlank() -> "${exam.startTime}–${exam.endTime}"
+        exam.startTime.isNotBlank() -> exam.startTime
+        exam.rawTime.isNotBlank() -> exam.rawTime
+        else -> "时间待定"
+    }
+}
+
+private fun examStartPeriod(minute: Int): Int {
+    for (period in 1..12) {
+        if (minute < TimeSlots.endMinutes(period)) return period
+    }
+    return 12
+}
+
+private fun examEndPeriod(minute: Int): Int {
+    var result = 1
+    for (period in 1..12) {
+        if (minute > TimeSlots.startMinutes(period)) result = period else break
+    }
+    return result
+}
+
+/**
+ * Turns dated exams into synthetic timetable blocks for the visible week. Exams without a
+ * parseable start time are left on the exam page rather than guessed into a period.
+ */
+fun examScheduleCoursesForWeek(exams: List<Exam>, weekDates: List<String>): List<Course> {
+    if (weekDates.isEmpty()) return emptyList()
+    val result = ArrayList<Course>()
+    for (exam in exams) {
+        val dayIndex = weekDates.indexOf(exam.date)
+        if (dayIndex < 0) continue
+        val startMinute = TimeSlots.minutesOf(exam.startTime) ?: continue
+        val startPeriod = examStartPeriod(startMinute)
+        val endMinute = TimeSlots.minutesOf(exam.endTime)
+        val endPeriod = if (endMinute != null && endMinute >= startMinute) {
+            examEndPeriod(endMinute).coerceAtLeast(startPeriod)
+        } else {
+            startPeriod
+        }
+        result.add(
+            Course(
+                id = "exam:${exam.id}",
+                name = exam.name.ifBlank { "考试" },
+                teacher = "",
+                room = exam.room,
+                day = dayIndex + 1,
+                startPeriod = startPeriod,
+                endPeriod = endPeriod.coerceIn(startPeriod, 12),
+                weeks = "考试",
+                colorIndex = 0,
+                note = "考试 · ${examTimeRange(exam)}",
+                source = "exam",
+            )
+        )
+    }
+    return result
+}
+
 fun examDateTime(exam: Exam, end: Boolean): LocalDateTime? {
     val date = runCatching { LocalDate.parse(exam.date) }.getOrNull() ?: return null
     val time = if (end) exam.endTime else exam.startTime

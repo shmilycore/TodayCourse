@@ -1,18 +1,15 @@
 package com.todaycourse.app.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,23 +28,33 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -60,12 +67,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.todaycourse.app.core.Course
+import com.todaycourse.app.core.Exam
 import com.todaycourse.app.core.ScheduleEvent
 import com.todaycourse.app.core.ScheduleSnapshot
 import com.todaycourse.app.core.scheduleSnapshotOf
 import com.todaycourse.app.data.AppController
 import com.todaycourse.app.ui.theme.AppTheme
+import com.todaycourse.app.ui.theme.CourseColor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -74,10 +86,14 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 private val CellGap = 3.dp
 private val SectionGap = 10.dp
@@ -88,7 +104,10 @@ private val CardInsideHorizontal = 4.dp
 private val CardInsideVertical = 6.dp
 private val DayHeaderHeight = 34.dp
 private val DayHeaderSpacing = 2.dp
-private const val MaxViewedWeek = 60
+private const val WeekSlideMs = 280
+private const val WeekSettleMinMs = 110
+// Release speed (in pages per second) above which a drag flings to the neighbouring week.
+private const val FlingPagesPerSecond = 0.55f
 
 private data class TimetableMetrics(
     val cellHeight: Dp,
@@ -140,14 +159,15 @@ private data class BlockTextFit(
 private fun mondayOf(date: LocalDate): String =
     date.minusDays((date.dayOfWeek.value - 1).toLong()).toString()
 
-private fun shiftMonday(mondayIso: String, weeks: Long): String? =
-    runCatching { LocalDate.parse(mondayIso).plusWeeks(weeks).toString() }.getOrNull()
+private fun ScheduleSnapshot.withScheduledExams(exams: List<Exam>, enabled: Boolean): ScheduleSnapshot =
+    if (!enabled) this else copy(occurrences = occurrences + examScheduleCoursesForWeek(exams, weekDates))
 
 @Composable
 fun ScheduleScreen(
     controller: AppController,
     scaffoldPadding: PaddingValues,
     onOpenLogin: () -> Unit,
+    onScrollActiveChange: (Boolean) -> Unit = {},
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -159,85 +179,143 @@ fun ScheduleScreen(
     val haptics = LocalAppHaptics.current
     val todayIso = now.toLocalDate().toString()
     val nowMinutes = now.hour * 60 + now.minute
-    var viewedMonday by rememberSaveable { mutableStateOf(mondayOf(LocalDate.now())) }
     var selectedCourse by remember { mutableStateOf<Course?>(null) }
     val currentMonday = mondayOf(now.toLocalDate())
 
     val state = controller.state
     val colors = AppTheme.colors
-    val snapshot = remember(state.courses, state.termStart, todayIso, nowMinutes, viewedMonday) {
-        scheduleSnapshotOf(state.courses, state.termStart, todayIso, nowMinutes, viewedMonday)
+    val scope = rememberCoroutineScope()
+    val initialPage = weekPageForMonday(currentMonday, state.termStart).coerceIn(0, MaxScheduleWeek - 1)
+    // The weeks are driven by one fractional page position instead of a lazy pager. Only the
+    // pages around `anchorPage` are composed, and `anchorPage` moves once a gesture settles, so
+    // the week that is about to slide in is already built before an arrow animation starts.
+    // A lazy pager builds it on the main thread halfway through the animation, which is what
+    // made switching weeks with the arrows stutter.
+    val pagePosition = remember(state.termStart) { Animatable(initialPage.toFloat()) }
+    var anchorPage by remember(state.termStart) { mutableIntStateOf(initialPage) }
+    // The pages composed are `preparedCenter - 1 .. preparedCenter + 1`. `preparedCenter` trails
+    // `anchorPage` by one idle frame: composing and laying out a brand new week page is the most
+    // expensive piece of a switch, so it runs only after the settled page has been drawn instead
+    // of stretching the last frame of the slide.
+    var preparedCenter by remember(state.termStart) { mutableIntStateOf(initialPage) }
+    val displayedPage by remember(pagePosition) {
+        derivedStateOf { pagePosition.value.roundToInt().coerceIn(0, MaxScheduleWeek - 1) }
     }
-    val canGoPrevious = snapshot.viewedWeek > 1
-    val canGoNext = snapshot.viewedWeek < MaxViewedWeek
-
+    var pagerWidthPx by remember { mutableIntStateOf(0) }
+    // True for a whole touch drag including the settle animation that follows the finger lift.
     var dragging by remember { mutableStateOf(false) }
-    var dragPx by remember { mutableFloatStateOf(0f) }
-    val settledDragOffset by animateFloatAsState(
-        targetValue = if (dragging) dragPx else 0f,
-        animationSpec = if (dragging) snap() else tween(200, easing = AppMotion.EaseOut),
-        label = "weekDragOffset",
-    )
+    var motionGeneration by remember { mutableIntStateOf(0) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    // The next-class banner always describes the current week, never the week being browsed, so
+    // it stays put while the pages move and nothing here recomposes on a week change.
+    val bannerSnapshot = remember(state.courses, state.termStart, todayIso, nowMinutes, currentMonday) {
+        scheduleSnapshotOf(state.courses, state.termStart, todayIso, nowMinutes, currentMonday)
+    }
+
+    // One navigation job owns the pages: rapid arrow taps step from the pending target and
+    // cancel the previous animation instead of launching competing animations.
+    var requestedPage by remember { mutableStateOf<Int?>(null) }
+    var animationJob by remember { mutableStateOf<Job?>(null) }
+
+    DisposableEffect(pagePosition) {
+        onDispose {
+            animationJob?.cancel()
+            settleJob?.cancel()
+            onScrollActiveChange(false)
+        }
+    }
+    LaunchedEffect(pagePosition) {
+        snapshotFlow { dragging || pagePosition.isRunning }
+            .distinctUntilChanged()
+            .collect { active -> onScrollActiveChange(active) }
+    }
+    LaunchedEffect(pagePosition) {
+        var previousPage = pagePosition.value.roundToInt()
+        snapshotFlow { pagePosition.value.roundToInt() }
+            .distinctUntilChanged()
+            .collect { page ->
+                if (page != previousPage) {
+                    previousPage = page
+                    if (dragging && requestedPage == null) {
+                        haptics.threshold()
+                    }
+                }
+            }
+    }
+
+    LaunchedEffect(pagePosition) {
+        snapshotFlow { !dragging && !pagePosition.isRunning && requestedPage == null }
+            .distinctUntilChanged()
+            .collect { idle ->
+                if (idle && preparedCenter != anchorPage) {
+                    // Let the settled frame draw first: the new page is built after it has been
+                    // presented, while the timetable is standing still.
+                    withFrameNanos { }
+                    delay(32)
+                    if (!dragging && !pagePosition.isRunning && requestedPage == null) {
+                        preparedCenter = anchorPage
+                    }
+                }
+            }
+    }
+
+    val navigateToPage: (Int) -> Unit = { rawTarget ->
+        val target = rawTarget.coerceIn(0, MaxScheduleWeek - 1)
+        val activeTarget = requestedPage
+            ?: pagePosition.value.roundToInt().coerceIn(0, MaxScheduleWeek - 1)
+        if (target != activeTarget) {
+            haptics.tick()
+            requestedPage = target
+            animationJob?.cancel()
+            animationJob = scope.launch {
+                try {
+                    val current = pagePosition.value
+                    val from = floor(current).toInt().coerceIn(0, MaxScheduleWeek - 1)
+                    val to = ceil(current).toInt().coerceIn(0, MaxScheduleWeek - 1)
+                    val needLo = minOf(from, target)
+                    val needHi = maxOf(to, target)
+                    if (needHi - needLo > 2) {
+                        // A far jump (回到本周 from another week) lands straight on the target.
+                        preparedCenter = target
+                        pagePosition.snapTo(target.toFloat())
+                        anchorPage = target
+                    } else {
+                        // Keep the composed window over every page the slide will show. In the
+                        // steady state the neighbour is already prepared; only a rapid second tap
+                        // that outruns the idle preparation builds a page here, before moving.
+                        if (needLo < preparedCenter - 1 || needHi > preparedCenter + 1) {
+                            preparedCenter = (needLo + needHi) / 2
+                            withFrameNanos { }
+                            withFrameNanos { }
+                        }
+                        pagePosition.animateTo(
+                            targetValue = target.toFloat(),
+                            animationSpec = tween(WeekSlideMs, easing = AppMotion.EaseOut),
+                        )
+                        anchorPage = target
+                    }
+                } finally {
+                    if (requestedPage == target) requestedPage = null
+                }
+            }
+        }
+    }
+
+    val onCourseClick: (Course) -> Unit = remember(haptics) {
+        { course ->
+            haptics.tap()
+            selectedCourse = course
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
-            .pointerInput(viewedMonday, canGoPrevious, canGoNext, haptics) {
-                val threshold = 56.dp.toPx()
-                val maxDrag = 96.dp.toPx()
-                var dragTotal = 0f
-                var thresholdFelt = false
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        dragTotal = 0f
-                        thresholdFelt = false
-                        dragging = true
-                        dragPx = 0f
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        dragTotal += dragAmount
-                        dragPx = (dragPx + dragAmount).coerceIn(-maxDrag, maxDrag)
-                        if (!thresholdFelt && abs(dragTotal) >= threshold) {
-                            val allowed = (dragTotal < 0f && canGoNext) || (dragTotal > 0f && canGoPrevious)
-                            if (allowed) {
-                                thresholdFelt = true
-                                haptics.threshold()
-                            }
-                        }
-                    },
-                    onDragEnd = {
-                        val moved = dragTotal
-                        dragTotal = 0f
-                        thresholdFelt = false
-                        dragging = false
-                        dragPx = 0f
-                        if (moved <= -threshold && canGoNext) {
-                            shiftMonday(viewedMonday, 1)?.let {
-                                haptics.tick()
-                                viewedMonday = it
-                            }
-                        } else if (moved >= threshold && canGoPrevious) {
-                            shiftMonday(viewedMonday, -1)?.let {
-                                haptics.tick()
-                                viewedMonday = it
-                            }
-                        }
-                    },
-                    onDragCancel = {
-                        dragTotal = 0f
-                        thresholdFelt = false
-                        dragging = false
-                        dragPx = 0f
-                    },
-                )
-            },
+            .background(colors.background),
     ) {
         val topInset = scaffoldPadding.calculateTopPadding()
         val bottomInset = scaffoldPadding.calculateBottomPadding()
         val outerTop = topInset + 4.dp
-        // The add button now lives in the header, so the timetable can use the old FAB strip.
         val outerBottom = bottomInset + 8.dp
         val usableHeight = maxHeight - outerTop - outerBottom
 
@@ -258,119 +336,153 @@ fun ScheduleScreen(
         // 2dp block padding + 3dp color bar + 3dp inner text padding.
         val courseTextWidth = (dayColumnWidth - 8.dp).coerceAtLeast(24.dp)
         val metrics = remember(cellHeight, courseTextWidth) { TimetableMetrics(cellHeight, courseTextWidth) }
+        val timetableHeight = DayHeaderHeight + DayHeaderSpacing + CardInsideVertical * 2 + metrics.gridHeight
         val textMeasurer = rememberTextMeasurer()
         val density = LocalDensity.current
         val gapPx = with(density) { 1.dp.roundToPx() }
 
-        AnimatedContent(
-            targetState = viewedMonday,
-            transitionSpec = {
-                val forward = targetState > initialState
-                val enter = slideInHorizontally(
-                    animationSpec = tween(300, easing = AppMotion.EaseOut),
-                    initialOffsetX = { fullWidth -> if (forward) fullWidth else -fullWidth },
-                ) + fadeIn(animationSpec = tween(180))
-                val exit = slideOutHorizontally(
-                    animationSpec = tween(240, easing = AppMotion.EaseIn),
-                    targetOffsetX = { fullWidth -> if (forward) -fullWidth / 3 else fullWidth / 3 },
-                ) + fadeOut(animationSpec = tween(170))
-                enter togetherWith exit
-            },
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { translationX = settledDragOffset * 0.25f }
                 .padding(
                     start = ScreenHorizontalPadding,
                     end = ScreenHorizontalPadding,
                     top = outerTop,
                     bottom = outerBottom,
                 ),
-            label = "weekPage",
-        ) { pageMonday ->
-            val pageSnapshot = remember(state.courses, state.termStart, todayIso, nowMinutes, pageMonday) {
-                scheduleSnapshotOf(state.courses, state.termStart, todayIso, nowMinutes, pageMonday)
-            }
-            val pageTodayIndex = pageSnapshot.weekDates.indexOf(todayIso)
-            val pageCanPrevious = pageSnapshot.viewedWeek > 1
-            val pageCanNext = pageSnapshot.viewedWeek < MaxViewedWeek
-
-            Column(modifier = Modifier.fillMaxSize()) {
-                WeekHeader(
-                    snapshot = pageSnapshot,
-                    termStart = state.termStart,
-                    emptyWeek = pageSnapshot.ok && state.courses.isNotEmpty() && pageSnapshot.occurrences.isEmpty(),
-                    canGoPrevious = pageCanPrevious,
-                    canGoNext = pageCanNext,
-                    onPrevious = {
-                        if (viewedMonday == pageMonday) {
-                            shiftMonday(pageMonday, -1)?.let {
-                                haptics.tick()
-                                viewedMonday = it
-                            }
-                        }
-                    },
-                    onNext = {
-                        if (viewedMonday == pageMonday) {
-                            shiftMonday(pageMonday, 1)?.let {
-                                haptics.tick()
-                                viewedMonday = it
-                            }
-                        }
-                    },
-                    onBackToCurrent = {
-                        if (viewedMonday != currentMonday) {
-                            haptics.tick()
-                            viewedMonday = currentMonday
-                        }
-                    },
-                )
-
-                when {
-                    !pageSnapshot.ok -> {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        EmptyStateCard(
-                            title = "课表暂时显示不出来",
-                            body = pageSnapshot.message.ifBlank { "本地计算模块返回了异常，请重试。" },
-                            actionLabel = "重试",
-                            onAction = { viewedMonday = currentMonday },
-                        )
+        ) {
+            WeekHeaderStrip(
+                displayedPage = displayedPage,
+                termStart = state.termStart,
+                courses = state.courses,
+                todayIso = todayIso,
+                nowMinutes = nowMinutes,
+                canGoPrevious = displayedPage > 0,
+                canGoNext = displayedPage < MaxScheduleWeek - 1,
+                onPrevious = { navigateToPage((requestedPage ?: displayedPage) - 1) },
+                onNext = { navigateToPage((requestedPage ?: displayedPage) + 1) },
+                onBackToCurrent = {
+                    val targetPage = weekPageForMonday(currentMonday, state.termStart)
+                    if ((requestedPage ?: displayedPage) != targetPage) {
+                        navigateToPage(targetPage)
                     }
+                },
+            )
 
-                    state.courses.isEmpty() -> {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        EmptyStateCard(
-                            title = "还没有课表",
-                            body = "从教务同步本学期的课程。课表只保存在这台设备上，也可以在设置的“数据与隐私”里清空本地数据。",
-                            actionLabel = "从教务同步",
-                            onAction = onOpenLogin,
-                        )
-                    }
+            when {
+                !bannerSnapshot.ok -> {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    EmptyStateCard(
+                        title = "课表暂时显示不出来",
+                        body = bannerSnapshot.message.ifBlank { "本地计算模块返回了异常，请重试。" },
+                        actionLabel = "重试",
+                        onAction = {
+                            navigateToPage(weekPageForMonday(currentMonday, state.termStart))
+                        },
+                    )
+                }
 
-                    else -> {
-                        if (showBanner) {
-                            Spacer(modifier = Modifier.height(spacing))
-                            NextClassBanner(snapshot = pageSnapshot, showDetails = state.showCourseDetails)
-                        }
+                state.courses.isEmpty() -> {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    EmptyStateCard(
+                        title = "还没有课表",
+                        body = "从教务同步本学期的课程。课表只保存在这台设备上，也可以在设置的“数据与隐私”里清空本地数据。",
+                        actionLabel = "从教务同步",
+                        onAction = onOpenLogin,
+                    )
+                }
+
+                else -> {
+                    if (showBanner) {
                         Spacer(modifier = Modifier.height(spacing))
-                        TimetableCard(
-                            snapshot = pageSnapshot,
-                            todayIndex = pageTodayIndex,
-                            nowMinutes = nowMinutes,
-                            metrics = metrics,
-                            showDetails = state.showCourseDetails,
-                            textMeasurer = textMeasurer,
-                            gapPx = gapPx,
-                            onCourseClick = { course ->
-                                haptics.tap()
-                                selectedCourse = course
-                            },
-                        )
+                        NextClassBanner(snapshot = bannerSnapshot, showDetails = state.showCourseDetails)
+                    }
+                    Spacer(modifier = Modifier.height(spacing))
+                    val dragState = rememberDraggableState { delta ->
+                        if (pagerWidthPx > 0) {
+                            val minBound = (anchorPage - 1).coerceAtLeast(0).toFloat()
+                            val maxBound = (anchorPage + 1).coerceAtMost(MaxScheduleWeek - 1).toFloat()
+                            val next = (pagePosition.value - delta / pagerWidthPx).coerceIn(minBound, maxBound)
+                            scope.launch { pagePosition.snapTo(next) }
+                        }
+                    }
+                    val settleAfterDrag: suspend (Float) -> Unit = { velocity ->
+                        val current = pagePosition.value
+                        val pagesPerSecond = if (pagerWidthPx > 0) -velocity / pagerWidthPx else 0f
+                        val minBound = (anchorPage - 1).coerceAtLeast(0)
+                        val maxBound = (anchorPage + 1).coerceAtMost(MaxScheduleWeek - 1)
+                        val target = when {
+                            pagesPerSecond > FlingPagesPerSecond -> floor(current).toInt() + 1
+                            pagesPerSecond < -FlingPagesPerSecond -> ceil(current).toInt() - 1
+                            else -> current.roundToInt()
+                        }.coerceIn(minBound, maxBound)
+                        val distance = abs(target - current)
+                        if (distance > 0.001f) {
+                            val duration = (WeekSlideMs * distance).toInt().coerceIn(WeekSettleMinMs, WeekSlideMs)
+                            pagePosition.animateTo(target.toFloat(), tween(duration, easing = AppMotion.EaseOut))
+                        }
+                        anchorPage = target
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(timetableHeight)
+                            .clipToBounds()
+                            .onSizeChanged { pagerWidthPx = it.width }
+                            .draggable(
+                                state = dragState,
+                                orientation = Orientation.Horizontal,
+                                onDragStarted = {
+                                    motionGeneration += 1
+                                    settleJob?.cancel()
+                                    dragging = true
+                                    // A drag can reveal either neighbour, so both must exist even
+                                    // if the idle preparation for the last slide has not run yet.
+                                    if (preparedCenter != anchorPage) preparedCenter = anchorPage
+                                },
+                                onDragStopped = { velocity ->
+                                    val generation = motionGeneration
+                                    settleJob?.cancel()
+                                    settleJob = scope.launch {
+                                        try {
+                                            settleAfterDrag(velocity)
+                                        } finally {
+                                            if (motionGeneration == generation) dragging = false
+                                        }
+                                    }
+                                },
+                            ),
+                    ) {
+                        for (page in (preparedCenter - 1)..(preparedCenter + 1)) {
+                            if (page !in 0 until MaxScheduleWeek) continue
+                            key(page) {
+                                WeekPage(
+                                    page = page,
+                                    pagePosition = pagePosition,
+                                    courses = state.courses,
+                                    termStart = state.termStart,
+                                    todayIso = todayIso,
+                                    nowMinutes = nowMinutes,
+                                    exams = state.exams,
+                                    showExamsInSchedule = state.showExamsInSchedule,
+                                    showDetails = state.showCourseDetails,
+                                    metrics = metrics,
+                                    textMeasurer = textMeasurer,
+                                    gapPx = gapPx,
+                                    onCourseClick = onCourseClick,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
+        val selectedExam = selectedCourse
+            ?.takeIf { it.source == "exam" }
+            ?.let { selected -> state.exams.firstOrNull { "exam:${it.id}" == selected.id } }
         CourseDetailSheet(
             course = selectedCourse,
+            exam = selectedExam,
             onDismiss = {
                 haptics.tap()
                 selectedCourse = null
@@ -379,71 +491,114 @@ fun ScheduleScreen(
     }
 }
 
+/**
+ * One week of the timetable. Kept as its own composable so that adding or dropping a neighbour
+ * page only composes that one page: the pages that stay on screen have the same arguments and
+ * are skipped, and their slide offset is read in the draw phase.
+ */
 @Composable
-private fun WeekHeader(
-    snapshot: ScheduleSnapshot,
+private fun WeekPage(
+    page: Int,
+    pagePosition: Animatable<Float, AnimationVector1D>,
+    courses: List<Course>,
     termStart: String,
-    emptyWeek: Boolean,
+    todayIso: String,
+    nowMinutes: Int,
+    exams: List<Exam>,
+    showExamsInSchedule: Boolean,
+    showDetails: Boolean,
+    metrics: TimetableMetrics,
+    textMeasurer: TextMeasurer,
+    gapPx: Int,
+    onCourseClick: (Course) -> Unit,
+) {
+    val pageBase = rememberWeekSnapshot(page, courses, termStart, todayIso, nowMinutes)
+    val pageSnapshot = remember(pageBase, exams, showExamsInSchedule) {
+        pageBase.withScheduledExams(exams, showExamsInSchedule)
+    }
+    val pageTodayIndex = pageSnapshot.weekDates.indexOf(todayIso)
+    TimetableCard(
+        snapshot = pageSnapshot,
+        todayIndex = pageTodayIndex,
+        nowMinutes = nowMinutes,
+        metrics = metrics,
+        showDetails = showDetails,
+        textMeasurer = textMeasurer,
+        gapPx = gapPx,
+        onCourseClick = onCourseClick,
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                // Draw-phase read: the pages follow the finger and the animation frame by frame
+                // without recomposing.
+                translationX = (page - pagePosition.value) * size.width
+            },
+    )
+}
+
+@Composable
+private fun rememberWeekSnapshot(
+    page: Int,
+    courses: List<Course>,
+    termStart: String,
+    todayIso: String,
+    nowMinutes: Int,
+): ScheduleSnapshot {
+    val monday = mondayForWeekPage(page, termStart)
+    return remember(courses, termStart, todayIso, nowMinutes, monday) {
+        scheduleSnapshotOf(courses, termStart, todayIso, nowMinutes, monday)
+    }
+}
+
+/**
+ * Week title block above the timetable. It stays put while the timetable slides underneath:
+ * the title, date range and "回到本周" chip swap in place (a short cross-fade) at the moment
+ * the majority of the viewport turns to another week, so the header neither drifts with the
+ * grid nor lags behind it on a slow device. Only the chevrons stay fixed as well.
+ */
+@Composable
+private fun WeekHeaderStrip(
+    displayedPage: Int,
+    termStart: String,
+    courses: List<Course>,
+    todayIso: String,
+    nowMinutes: Int,
     canGoPrevious: Boolean,
     canGoNext: Boolean,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onBackToCurrent: () -> Unit,
 ) {
-    val colors = AppTheme.colors
-    val range = formatWeekRange(snapshot.viewedMonday, snapshot.weekDates.lastOrNull() ?: snapshot.viewedMonday)
-    val weekTitle = if (snapshot.viewedWeek < 1) "学期前" else "第 ${snapshot.viewedWeek} 周"
-    val baseSubtitle = if (range.isBlank()) termShortFromStart(termStart) else "${termShortFromStart(termStart)} · $range"
-    val subtitle = when {
-        snapshot.viewedWeek < 1 -> "学期未开始 · 第 1 周从 ${formatMonthDay(snapshot.thisMonday)} 起"
-        emptyWeek -> "$baseSubtitle · 本周无课"
-        else -> baseSubtitle
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(start = 6.dp)
             .height(50.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = weekTitle,
-                color = colors.ink,
-                fontSize = 22.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
+        Crossfade(
+            targetState = displayedPage,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            animationSpec = tween(170),
+            label = "weekHeader",
+        ) { page ->
+            val pageSnapshot = rememberWeekSnapshot(page, courses, termStart, todayIso, nowMinutes)
+            WeekHeaderPage(
+                snapshot = pageSnapshot,
+                termStart = termStart,
+                emptyWeek = pageSnapshot.ok && courses.isNotEmpty() && pageSnapshot.occurrences.isEmpty(),
+                onBackToCurrent = onBackToCurrent,
+                modifier = Modifier.fillMaxSize(),
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = subtitle,
-                    modifier = Modifier.weight(1f, fill = false),
-                    color = colors.inkMuted,
-                    fontSize = 10.5.sp,
-                    lineHeight = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!snapshot.isCurrentWeek) {
-                    Text(
-                        text = "回到本周",
-                        modifier = Modifier
-                            .padding(start = 6.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(colors.accentSoft)
-                            .clickable(onClick = onBackToCurrent)
-                            .padding(horizontal = 5.dp, vertical = 2.dp),
-                        color = colors.accent,
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                    )
-                }
-            }
         }
         Row(
-            modifier = Modifier.padding(start = 8.dp),
+            // Nudge the chevrons toward the screen edge so their optical right margin
+            // matches the title's left inset instead of looking lopsided.
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .offset(x = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -459,6 +614,106 @@ private fun WeekHeader(
                 enabled = canGoNext,
                 onClick = onNext,
             )
+        }
+    }
+}
+
+@Composable
+private fun WeekHeaderPage(
+    snapshot: ScheduleSnapshot,
+    termStart: String,
+    emptyWeek: Boolean,
+    onBackToCurrent: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AppTheme.colors
+    val range = formatWeekRange(snapshot.viewedMonday, snapshot.weekDates.lastOrNull() ?: snapshot.viewedMonday)
+    val weekTitle = if (snapshot.viewedWeek < 1) "学期前" else "第 ${snapshot.viewedWeek} 周"
+    val baseSubtitle = if (range.isBlank()) termShortFromStart(termStart) else "${termShortFromStart(termStart)} · $range"
+    val subtitle = when {
+        snapshot.viewedWeek < 1 -> "学期未开始 · 第 1 周从 ${formatMonthDay(snapshot.thisMonday)} 起"
+        emptyWeek -> "$baseSubtitle · 本周无课"
+        else -> baseSubtitle
+    }
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = weekTitle,
+            color = colors.ink,
+            fontSize = 22.sp,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+        WeekSubtitleRow(
+            subtitle = subtitle,
+            showBackToCurrent = !snapshot.isCurrentWeek,
+            onBackToCurrent = onBackToCurrent,
+        )
+    }
+}
+
+/**
+ * Subtitle line plus the "回到本周" chip. The chip is always measured so the row keeps the
+ * chip's height even on the current week, where it is hidden: the title above is centered
+ * together with this row, and without the reserved height it dropped by a couple of pixels
+ * whenever the current week was on screen.
+ */
+@Composable
+private fun WeekSubtitleRow(
+    subtitle: String,
+    showBackToCurrent: Boolean,
+    onBackToCurrent: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val gapPx = with(LocalDensity.current) { 6.dp.roundToPx() }
+    Layout(
+        modifier = Modifier.fillMaxWidth(),
+        content = {
+            Text(
+                text = subtitle,
+                color = colors.inkMuted,
+                fontSize = 10.5.sp,
+                lineHeight = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "回到本周",
+                modifier = if (showBackToCurrent) {
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(colors.accentSoft)
+                        .clickable(onClick = onBackToCurrent)
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                } else {
+                    Modifier
+                        .alpha(0f)
+                        .clearAndSetSemantics {}
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                },
+                color = colors.accent,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
+        },
+    ) { measurables, constraints ->
+        val chip = measurables[1].measure(Constraints(maxWidth = constraints.maxWidth))
+        val chipSpace = if (showBackToCurrent) chip.width + gapPx else 0
+        val text = measurables[0].measure(
+            Constraints(maxWidth = (constraints.maxWidth - chipSpace).coerceAtLeast(0)),
+        )
+        val height = maxOf(text.height, chip.height).coerceIn(constraints.minHeight, constraints.maxHeight)
+        val width = constraints.maxWidth
+        layout(width, height) {
+            text.placeRelative(0, (height - text.height) / 2)
+            if (showBackToCurrent) {
+                chip.placeRelative(text.width + gapPx, (height - chip.height) / 2)
+            }
         }
     }
 }
@@ -598,10 +853,11 @@ private fun TimetableCard(
     textMeasurer: TextMeasurer,
     gapPx: Int,
     onCourseClick: (Course) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         cornerRadius = 16.dp,
         insideMargin = PaddingValues(horizontal = CardInsideHorizontal, vertical = CardInsideVertical),
         colors = CardDefaults.defaultColors(color = colors.card, contentColor = colors.ink),
@@ -731,8 +987,6 @@ private fun TimetableCard(
                     val dayCourses = snapshot.occurrences
                         .filter { it.day == day }
                         .sortedWith(compareBy({ it.startPeriod }, { it.endPeriod }))
-                    val covered = HashSet<Int>()
-                    dayCourses.forEach { c -> for (p in c.startPeriod..c.endPeriod) covered.add(p) }
                     val isToday = day - 1 == todayIndex
 
                     Box(
@@ -750,17 +1004,6 @@ private fun TimetableCard(
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(colors.todayTint),
                             )
-                        }
-                        for (period in 1..12) {
-                            if (period !in covered) {
-                                Box(
-                                    modifier = Modifier
-                                        .offset(y = metrics.periodTop(period))
-                                        .padding(horizontal = 1.dp)
-                                        .fillMaxWidth()
-                                        .height(metrics.cellHeight),
-                                )
-                            }
                         }
                         dayCourses.forEach { course ->
                             CourseBlock(
@@ -816,32 +1059,41 @@ private fun CourseBlock(
     onClick: () -> Unit,
 ) {
     val colors = AppTheme.colors
-    val palette = colors.courseColors[Math.floorMod(course.colorIndex, 6)]
+    val isExam = course.source == "exam"
+    val palette = if (isExam) {
+        CourseColor(background = colors.accentSoft, ink = colors.ink, bar = colors.accent)
+    } else {
+        colors.courseColors[Math.floorMod(course.colorIndex, 6)]
+    }
     val duration = (course.endPeriod - course.startPeriod + 1).coerceAtLeast(1)
     val blockHeight = metrics.blockHeight(course.startPeriod, course.endPeriod)
     val compactCells = metrics.cellHeight < 30.dp
 
-    val details = remember(course.teacher, course.room, showDetails, duration) {
-        if (!showDetails) {
-            emptyList()
-        } else if (duration <= 1) {
-            listOf(
+    val details = remember(course.teacher, course.room, course.note, showDetails, duration, isExam) {
+        when {
+            isExam -> buildList {
+                add(course.note.ifBlank { "考试" })
+                if (showDetails && course.room.isNotBlank()) add(course.room)
+            }
+            !showDetails -> emptyList()
+            duration <= 1 -> listOf(
                 listOf(course.teacher, course.room)
                     .filter { it.isNotBlank() }
                     .joinToString(" "),
             ).filter { it.isNotBlank() }
-        } else {
-            listOfNotNull(
+            else -> listOfNotNull(
                 course.teacher.takeIf { it.isNotBlank() },
                 course.room.takeIf { it.isNotBlank() },
             )
         }
     }
 
-    val widthPx = with(LocalDensity.current) { metrics.courseTextWidth.roundToPx().coerceAtLeast(1) }
-    val heightPx = with(LocalDensity.current) {
+    val density = LocalDensity.current
+    val widthPx = with(density) { metrics.courseTextWidth.roundToPx().coerceAtLeast(1) }
+    val heightPx = with(density) {
         (blockHeight - 5.dp).roundToPx().coerceAtLeast(1)
     }
+    val fontScale = density.fontScale
     val fit = remember(course.name, details, widthPx, heightPx, compactCells, textMeasurer) {
         fitCourseText(
             measurer = textMeasurer,
@@ -851,6 +1103,7 @@ private fun CourseBlock(
             heightPx = heightPx,
             gapPx = gapPx,
             compact = compactCells,
+            fontScale = fontScale,
         )
     }
 
@@ -862,6 +1115,17 @@ private fun CourseBlock(
             .height(blockHeight)
             .clip(RoundedCornerShape(8.dp))
             .background(palette.background)
+            .then(
+                if (isExam) {
+                    Modifier.squircleBorder(
+                        width = 1.dp,
+                        color = colors.accentLine,
+                        cornerRadius = 8.dp,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .clickable(onClick = onClick),
     ) {
         Box(
@@ -900,6 +1164,25 @@ private fun CourseBlock(
  * inside the fixed-height block. Text is never ellipsized; tight single-period blocks shrink a
  * little instead of dropping characters.
  */
+private data class CourseFitKey(
+    val name: String,
+    val details: List<String>,
+    val widthPx: Int,
+    val heightPx: Int,
+    val gapPx: Int,
+    val compact: Boolean,
+    val fontScale: Float,
+)
+
+/**
+ * The same courses repeat on every week page, so the fitted type scale is cached by text and
+ * block size. Building a newly composed week page then skips the binary search over text layouts.
+ */
+private val courseFitCache = object : LinkedHashMap<CourseFitKey, BlockTextFit>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CourseFitKey, BlockTextFit>?): Boolean =
+        size > 512
+}
+
 private fun fitCourseText(
     measurer: TextMeasurer,
     name: String,
@@ -908,7 +1191,10 @@ private fun fitCourseText(
     heightPx: Int,
     gapPx: Int,
     compact: Boolean,
+    fontScale: Float,
 ): BlockTextFit {
+    val cacheKey = CourseFitKey(name, details, widthPx, heightPx, gapPx, compact, fontScale)
+    synchronized(courseFitCache) { courseFitCache[cacheKey] }?.let { return it }
     val maxNameSp = if (compact) 9.4f else 10.2f
     val minNameSp = 5.2f
     val step = 0.25f
@@ -962,12 +1248,14 @@ private fun fitCourseText(
     }
     val nameSp = maxNameSp - best * step
     val detailSp = nameSp * 0.80f
-    return BlockTextFit(
+    val fit = BlockTextFit(
         nameSp = nameSp,
         detailSp = detailSp,
         nameLineSp = nameSp * 1.16f,
         detailLineSp = detailSp * 1.22f,
     )
+    synchronized(courseFitCache) { courseFitCache[cacheKey] = fit }
+    return fit
 }
 
 @Composable

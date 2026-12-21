@@ -210,7 +210,7 @@ pub fn classify_login_response(html: &str, final_url: &str) -> String {
 
     json!({
         "status": "failed",
-        "message": "登录没有完成，请检查校园网连接后重试"
+        "message": "登录没有完成，请检查网络连接后重试"
     })
     .to_string()
 }

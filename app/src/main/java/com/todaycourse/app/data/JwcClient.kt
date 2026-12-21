@@ -241,7 +241,7 @@ class JwcClient {
             val response = try {
                 client.newCall(builder.build()).execute()
             } catch (e: UnknownHostException) {
-                throw JwcException("找不到教务地址，请确认已连接校园网或学校 VPN")
+                throw JwcException("找不到教务服务器，请检查网络连接后重试")
             } catch (e: SocketTimeoutException) {
                 throw JwcException("连接教务超时，请检查网络后重试")
             } catch (e: IOException) {
@@ -283,7 +283,7 @@ class JwcClient {
     }
 
     private fun friendlyNetworkMessage(error: Exception): String = when (error) {
-        is UnknownHostException -> "找不到教务地址，请确认已连接校园网或学校 VPN"
+        is UnknownHostException -> "找不到教务服务器，请检查网络连接后重试"
         is SocketTimeoutException -> "连接教务超时，请检查网络后重试"
         else -> "连接教务失败，请检查网络后重试"
     }

@@ -40,6 +40,7 @@ fun GradesScreen(
     scaffoldPadding: PaddingValues,
     listState: LazyListState,
     onOpenLogin: () -> Unit,
+    onOpenChaoxingLogin: () -> Unit,
 ) {
     val colors = AppTheme.colors
     val grades = controller.state.grades
@@ -60,18 +61,25 @@ fun GradesScreen(
             PageTitle(
                 title = "成绩",
                 subtitle = if (grades.isEmpty()) {
-                    "从教务同步后，成绩与加权统计会出现在这里。"
+                    "从教务同步或从学习通读取后，成绩与统计会出现在这里。"
                 } else {
-                    "共 ${insights.count} 条记录 · 加权平均只统计百分制成绩"
+                    "共 ${insights.count} 条记录 · 加权平均按有学分的课程计算"
                 },
+            )
+        }
+
+        item(key = "grades-chaoxing") {
+            ChaoxingGradesCard(
+                controller = controller,
+                onOpenChaoxingLogin = onOpenChaoxingLogin,
             )
         }
 
         if (grades.isEmpty()) {
             item(key = "grades-empty") {
                 EmptyStateCard(
-                    title = "还没有成绩",
-                    body = "从教务同步本学期的成绩。所有成绩与统计都在本机计算，不会上传到任何服务器。",
+                    title = "教务成绩",
+                    body = "从教务同步本学期的成绩，也可以在设置“登录学习通”读取线上课程成绩。所有成绩与统计都在本机计算，不会上传到任何服务器。",
                     actionLabel = "从教务同步",
                     onAction = onOpenLogin,
                 )
@@ -100,6 +108,99 @@ private fun formatTwo(value: Double?): String =
 private fun formatCredit(value: Double): String {
     val rounded = Math.round(value * 10.0) / 10.0
     return if (rounded == rounded.toLong().toDouble()) rounded.toLong().toString() else rounded.toString()
+}
+
+@Composable
+private fun ChaoxingGradesCard(
+    controller: AppController,
+    onOpenChaoxingLogin: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val hasSession = controller.hasChaoxingSession
+    val updating = controller.chaoxingSyncing
+    val lastUpdated = controller.state.chaoxingGradesUpdatedAt
+    val count = controller.state.grades.count { it.source == "chaoxing" }
+    val message = controller.chaoxingMessage
+
+    SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 20) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "学习通成绩",
+                    color = colors.ink,
+                    fontSize = 18.sp,
+                    lineHeight = 25.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "仅在本机直接读取超星学习通当前课程分数，会话 Cookie 加密保存在本机，不上传云端。",
+                    modifier = Modifier.padding(top = 3.dp),
+                    color = colors.inkMuted,
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                )
+            }
+        }
+        val status = when {
+            updating -> "正在读取学习通成绩…"
+            message.isNotBlank() -> message
+            count > 0 && lastUpdated.isNotBlank() -> "已同步 $count 门课程 · 更新于 ${formatSyncTimestamp(lastUpdated)}"
+            count > 0 -> "已同步 $count 门学习通课程"
+            hasSession -> "已登录学习通，可随时更新成绩"
+            else -> "尚未登录学习通"
+        }
+        Text(
+            text = status,
+            modifier = Modifier.padding(top = 10.dp),
+            color = if (message.isNotBlank() && !updating && !message.startsWith("已读取")) colors.inkSoft else colors.accent,
+            fontSize = 14.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        if (count > 0 && lastUpdated.isNotBlank() && message.isNotBlank()) {
+            Text(
+                text = "上次更新 ${formatSyncTimestamp(lastUpdated)}",
+                modifier = Modifier.padding(top = 2.dp),
+                color = colors.inkMuted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
+        if (hasSession) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SecondaryActionButton(
+                    text = "退出学习通",
+                    onClick = { controller.clearChaoxingSession() },
+                    modifier = Modifier.weight(1f),
+                    destructive = true,
+                    enabled = !updating,
+                )
+                PrimaryActionButton(
+                    text = if (updating) "正在读取…" else "更新学习通成绩",
+                    onClick = { controller.refreshChaoxingGrades() },
+                    modifier = Modifier.weight(1f),
+                    enabled = !updating,
+                )
+            }
+        } else {
+            PrimaryActionButton(
+                text = "登录学习通",
+                onClick = onOpenChaoxingLogin,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -326,6 +427,7 @@ private fun GradeRowCard(grade: Grade) {
                 grade.credit.takeIf { it.isNotBlank() }?.let { meta.add("学分 $it") }
                 grade.point.takeIf { it.isNotBlank() }?.let { meta.add("绩点 $it") }
                 grade.kind.takeIf { it.isNotBlank() }?.let { meta.add(it) }
+                grade.detail.takeIf { it.isNotBlank() && it != grade.name && it != grade.kind }?.let { meta.add(it) }
                 grade.term.takeIf { it.isNotBlank() }?.let { meta.add(it) }
                 if (meta.isNotEmpty()) {
                     Text(

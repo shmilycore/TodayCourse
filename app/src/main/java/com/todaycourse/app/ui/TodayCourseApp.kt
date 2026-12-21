@@ -12,9 +12,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -44,14 +46,18 @@ import com.todaycourse.app.data.AppController
 import com.todaycourse.app.ui.theme.AppTheme
 import com.todaycourse.app.ui.theme.TodayCourseTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.BookCourseSchedule
 import top.yukonga.miuix.kmp.icon.symbol.DigitalStatistics
 import top.yukonga.miuix.kmp.icon.symbol.Settings
@@ -65,13 +71,23 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
     Settings("设置", MiuixIcons.Symbol.Settings.toImageVector()),
 }
 
+// Offsets of the always-composed schedule slot, as fractions of the page width. They mirror
+// the AnimatedContent transition of the other pages: the schedule enters from the left and
+// leaves towards the left.
+private const val ScheduleEnterShift = -1f / 6f
+private const val ScheduleExitShift = -1f / 9f
+
 private sealed interface RootOverlay {
     data object Login : RootOverlay
+    data object ChaoxingLogin : RootOverlay
 }
 
 @Composable
 fun TodayCourseApp(controller: AppController) {
-    TodayCourseTheme(themeMode = controller.state.themeMode) {
+    TodayCourseTheme(
+        themeMode = controller.state.themeMode,
+        scheduleTheme = controller.state.scheduleTheme,
+    ) {
         val view = LocalView.current
         val haptics = remember(view, controller.state.hapticFeedbackEnabled) {
             AppHaptics(view, controller.state.hapticFeedbackEnabled)
@@ -101,10 +117,14 @@ private fun TodayCourseRoot(controller: AppController) {
 
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var showLogin by rememberSaveable { mutableStateOf(false) }
+    var showChaoxingLogin by rememberSaveable { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<DialogSpec?>(null) }
-    var settingsDetailOpen by remember { mutableStateOf(false) }
 
-    val activeOverlay: RootOverlay? = if (showLogin) RootOverlay.Login else null
+    val activeOverlay: RootOverlay? = when {
+        showChaoxingLogin -> RootOverlay.ChaoxingLogin
+        showLogin -> RootOverlay.Login
+        else -> null
+    }
 
     // One-take stacked navigation: the overlay enters above a gently receding main layer and
     // predictive back drags the same layer down to reveal the page underneath.
@@ -143,6 +163,7 @@ private fun TodayCourseRoot(controller: AppController) {
                 overlayExit.value,
             ).coerceIn(0f, 1f)
             showLogin = false
+            showChaoxingLogin = false
             scope.launch {
                 overlayEnter.snapTo(1f)
                 backGesture.snapTo(0f)
@@ -190,6 +211,7 @@ private fun TodayCourseRoot(controller: AppController) {
                 scope.launch {
                     closingOverlay = true
                     showLogin = false
+                    showChaoxingLogin = false
                     overlayEnter.snapTo(1f)
                     backGesture.snapTo(0f)
                     overlayExit.snapTo(start)
@@ -246,6 +268,7 @@ private fun TodayCourseRoot(controller: AppController) {
     val examsListState = rememberLazyListState()
     val gradesListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
+    val settingsChrome = remember { SettingsChrome() }
     val tabStateHolder = rememberSaveableStateHolder()
     val isScrolled by remember(tab) {
         derivedStateOf {
@@ -257,6 +280,11 @@ private fun TodayCourseRoot(controller: AppController) {
             }
         }
     }
+    // The settings top bar follows the page opened inside the settings tab: while a detail page
+    // is showing, the shared bar takes that page's title, back arrow and scroll state, and the
+    // floating navigation bar steps aside until the list is back.
+    val settingsDetailTitle = if (tab == MainTab.Settings) settingsChrome.detailTitle else null
+    val settingsDetailOpen = settingsDetailTitle != null
     val navItems = remember {
         MainTab.entries.map { GlassNavigationItem(icon = it.icon, label = it.label) }
     }
@@ -264,7 +292,20 @@ private fun TodayCourseRoot(controller: AppController) {
     LaunchedEffect(Unit) {
         controller.maybeAutoSync()
         controller.maybeAutoCheckUpdate()
-        if (!controller.state.courseDetailPromptSeen && dialog == null) {
+    }
+
+    // Ask about teacher/classroom details only after a timetable sync actually succeeds.
+    // The login overlay has its own completion dialog, so wait until that overlay is gone.
+    val coursePromptPending = controller.courseDetailPromptRequest
+    val coursePromptSeen = controller.state.courseDetailPromptSeen
+    LaunchedEffect(coursePromptPending, renderedOverlay, dialog, coursePromptSeen) {
+        if (!coursePromptPending) return@LaunchedEffect
+        if (coursePromptSeen) {
+            controller.consumeCourseDetailPromptRequest()
+            return@LaunchedEffect
+        }
+        if (renderedOverlay == null && dialog == null) {
+            controller.consumeCourseDetailPromptRequest()
             dialog = DialogSpec(
                 title = "显示教师和教室？",
                 summary = "在课表的课程块里显示任课教师和上课教室。默认关闭，之后可以随时在设置里开启或关闭。",
@@ -272,6 +313,22 @@ private fun TodayCourseRoot(controller: AppController) {
                 dismissLabel = "暂不",
                 onConfirm = { controller.setShowCourseDetails(true) },
                 onDismiss = { controller.dismissCourseDetailPrompt() },
+            )
+        }
+    }
+
+    // First visit to the exam page offers to place exams on the timetable.
+    val examCount = controller.state.exams.size
+    val examPromptSeen = controller.state.examSchedulePromptSeen
+    LaunchedEffect(tab, examCount, examPromptSeen, dialog) {
+        if (tab == MainTab.Exams && examCount > 0 && !examPromptSeen && dialog == null) {
+            dialog = DialogSpec(
+                title = "把考试加入课表？",
+                summary = "开启后，考试会按日期和时间显示在课表的对应时段，方便和课程一起查看。默认关闭，之后可以在设置中随时修改。",
+                confirmLabel = "加入课表",
+                dismissLabel = "暂不",
+                onConfirm = { controller.setShowExamsInSchedule(true) },
+                onDismiss = { controller.dismissExamSchedulePrompt() },
             )
         }
     }
@@ -317,25 +374,32 @@ private fun TodayCourseRoot(controller: AppController) {
             Scaffold(
                 containerColor = colors.background,
                 topBar = {
-                    // Keep the root bar laid out while a settings detail page covers it so the
-                    // Scaffold's top inset stays constant; removing it shifts the settings list
-                    // and makes the page jump when a detail page closes.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                alpha = if (tab == MainTab.Settings && settingsDetailOpen) 0f else 1f
-                            },
-                    ) {
-                        GlassTopAppBar(
-                            title = "TodayCourse",
-                            isContentScrolled = isScrolled,
-                            backdrop = backdrop,
-                            expandable = false,
-                            progressiveBlur = true,
-                            bandOverhang = 28.dp,
-                        )
-                    }
+                    // One bar instance serves every tab, including the settings detail pages, so
+                    // its content never reloads when another page slides in underneath it.
+                    GlassTopAppBar(
+                        title = settingsDetailTitle ?: "TodayCourse",
+                        isContentScrolled = if (settingsDetailOpen) {
+                            settingsChrome.detailScrolled
+                        } else {
+                            isScrolled
+                        },
+                        backdrop = backdrop,
+                        expandable = false,
+                        progressiveBlur = true,
+                        bandOverhang = 28.dp,
+                        navigationIcon = {
+                            if (settingsDetailOpen) {
+                                GlassIconButton(onClick = { settingsChrome.requestCloseDetail() }) {
+                                    Icon(
+                                        imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                                        contentDescription = "返回设置",
+                                        modifier = Modifier.size(22.dp),
+                                        tint = colors.inkSoft,
+                                    )
+                                }
+                            }
+                        },
+                    )
                 },
                 bottomBar = {
                     GlassNavigationBar(
@@ -349,6 +413,10 @@ private fun TodayCourseRoot(controller: AppController) {
                         },
                         backdrop = backdrop,
                         modifier = Modifier.padding(horizontal = 20.dp),
+                        // Miuix hides the bar by shrinking, fading and blurring it in place and
+                        // brings it back after a short delay, so the reserved height never
+                        // changes and the timetable under it is not re-measured.
+                        visible = !settingsDetailOpen,
                         selectedColor = colors.accent,
                         unselectedColor = colors.inkSoft,
                         indicatorColor = colors.accent.copy(alpha = 0.12f),
@@ -362,6 +430,60 @@ private fun TodayCourseRoot(controller: AppController) {
                         .layerBackdrop(backdrop)
                         .background(colors.background),
                 ) {
+                    // The timetable is the one page that is expensive to build: three weeks of
+                    // grid, text measurement and native snapshots. It therefore stays composed
+                    // for the whole session and is parked outside the visible area while another
+                    // tab is showing, so coming back to it never has to rebuild it and the bar's
+                    // transition is not held up by a long first frame. Schedule is the first
+                    // tab, so it always enters from the left and leaves towards the left.
+                    val scheduleShift = remember {
+                        Animatable(if (tab == MainTab.Schedule) 0f else ScheduleExitShift)
+                    }
+                    val scheduleAlpha = remember {
+                        Animatable(if (tab == MainTab.Schedule) 1f else 0f)
+                    }
+                    LaunchedEffect(tab) {
+                        if (tab == MainTab.Schedule) {
+                            if (scheduleShift.value != 0f) {
+                                if (scheduleAlpha.value <= 0f) scheduleShift.snapTo(ScheduleEnterShift)
+                                coroutineScope {
+                                    launch { scheduleAlpha.animateTo(1f, tween(200, delayMillis = 30)) }
+                                    scheduleShift.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = tween(AppMotion.TabEnterMs, easing = AppMotion.EaseOut),
+                                    )
+                                }
+                            }
+                        } else if (scheduleAlpha.value > 0f) {
+                            coroutineScope {
+                                launch { scheduleAlpha.animateTo(0f, tween(140)) }
+                                scheduleShift.animateTo(
+                                    targetValue = ScheduleExitShift,
+                                    animationSpec = tween(AppMotion.TabExitMs, easing = AppMotion.EaseIn),
+                                )
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val hidden = scheduleAlpha.value <= 0f
+                                alpha = scheduleAlpha.value
+                                // A hidden page is moved a full width past the window: alpha 0
+                                // alone stops drawing but would still take touches that land on
+                                // its bounds.
+                                translationX = if (hidden) size.width * 2f else size.width * scheduleShift.value
+                            },
+                    ) {
+                        tabStateHolder.SaveableStateProvider(MainTab.Schedule.name) {
+                            ScheduleScreen(
+                                controller = controller,
+                                scaffoldPadding = padding,
+                                onOpenLogin = { showLogin = true },
+                            )
+                        }
+                    }
                     AnimatedContent(
                         targetState = tab,
                         transitionSpec = {
@@ -379,34 +501,38 @@ private fun TodayCourseRoot(controller: AppController) {
                         modifier = Modifier.fillMaxSize(),
                         label = "tabContent",
                     ) { targetTab ->
-                        tabStateHolder.SaveableStateProvider(targetTab.name) {
-                            when (targetTab) {
-                                MainTab.Schedule -> ScheduleScreen(
-                                    controller = controller,
-                                    scaffoldPadding = padding,
-                                    onOpenLogin = { showLogin = true },
-                                )
-                                MainTab.Exams -> ExamsScreen(
-                                    controller = controller,
-                                    scaffoldPadding = padding,
-                                    listState = examsListState,
-                                    onOpenLogin = { showLogin = true },
-                                )
-                                MainTab.Grades -> GradesScreen(
-                                    controller = controller,
-                                    scaffoldPadding = padding,
-                                    listState = gradesListState,
-                                    onOpenLogin = { showLogin = true },
-                                )
-                                MainTab.Settings -> SettingsScreen(
-                                    controller = controller,
-                                    scaffoldPadding = padding,
-                                    listState = settingsListState,
-                                    onOpenLogin = { showLogin = true },
-                                    showDialog = { dialog = it },
-                                    backGesturesEnabled = renderedOverlay == null,
-                                    onDetailOpenChange = { settingsDetailOpen = it },
-                                )
+                        // The schedule is rendered by the slot above; it only needs a
+                        // placeholder here so the other pages keep their transition.
+                        if (targetTab == MainTab.Schedule) {
+                            Spacer(modifier = Modifier.fillMaxSize())
+                        } else {
+                            tabStateHolder.SaveableStateProvider(targetTab.name) {
+                                when (targetTab) {
+                                    // Rendered by the slot above.
+                                    MainTab.Schedule -> Unit
+                                    MainTab.Exams -> ExamsScreen(
+                                        controller = controller,
+                                        scaffoldPadding = padding,
+                                        listState = examsListState,
+                                        onOpenLogin = { showLogin = true },
+                                    )
+                                    MainTab.Grades -> GradesScreen(
+                                        controller = controller,
+                                        scaffoldPadding = padding,
+                                        listState = gradesListState,
+                                        onOpenLogin = { showLogin = true },
+                                        onOpenChaoxingLogin = { showChaoxingLogin = true },
+                                    )
+                                    MainTab.Settings -> SettingsScreen(
+                                        controller = controller,
+                                        scaffoldPadding = padding,
+                                        listState = settingsListState,
+                                        onOpenLogin = { showLogin = true },
+                                        showDialog = { dialog = it },
+                                        chrome = settingsChrome,
+                                        backGesturesEnabled = renderedOverlay == null,
+                                    )
+                                }
                             }
                         }
                     }
@@ -446,6 +572,17 @@ private fun TodayCourseRoot(controller: AppController) {
                     RootOverlay.Login -> LoginScreen(
                         controller = controller,
                         onClose = requestCloseOverlay,
+                    )
+                    RootOverlay.ChaoxingLogin -> ChaoxingLoginScreen(
+                        onClose = requestCloseOverlay,
+                        onLoggedIn = { cookie ->
+                            val saved = controller.saveChaoxingCookie(cookie)
+                            if (saved) {
+                                requestCloseOverlay()
+                                controller.refreshChaoxingGrades()
+                            }
+                            saved
+                        },
                     )
                 }
             }

@@ -29,7 +29,7 @@ class SecureStore(context: Context) {
             .put("password", password)
             .toString()
         val encrypted = try {
-            encrypt(payload)
+            encrypt(payload, KEY_ALIAS_CREDENTIALS)
         } catch (t: Throwable) {
             throw SecureStoreException("无法用系统密钥加密登录信息，本次不会在设备上保存密码")
         }
@@ -41,7 +41,7 @@ class SecureStore(context: Context) {
     fun readCredentials(): Pair<String, String>? {
         val blob = prefs.getString(KEY_CREDENTIALS, null) ?: return null
         return try {
-            val json = JSONObject(decrypt(blob))
+            val json = JSONObject(decrypt(blob, KEY_ALIAS_CREDENTIALS))
             val studentId = json.optString("studentId").trim()
             val password = json.optString("password")
             if (studentId.isEmpty() || password.isEmpty()) {
@@ -58,24 +58,55 @@ class SecureStore(context: Context) {
 
     fun clearCredentials() {
         prefs.edit().remove(KEY_CREDENTIALS).commit()
-        runCatching {
-            val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-            if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+        deleteKey(KEY_ALIAS_CREDENTIALS)
+    }
+
+    /** Encrypted Chaoxing web session cookie. It never leaves the app's private storage. */
+    fun saveChaoxingCookies(cookie: String): Boolean {
+        if (cookie.isBlank()) return false
+        val encrypted = try {
+            encrypt(cookie, KEY_ALIAS_CHAOXING)
+        } catch (t: Throwable) {
+            return false
+        }
+        return prefs.edit().putString(KEY_CHAOXING_COOKIES, encrypted).commit()
+    }
+
+    fun readChaoxingCookies(): String? {
+        val blob = prefs.getString(KEY_CHAOXING_COOKIES, null) ?: return null
+        return try {
+            decrypt(blob, KEY_ALIAS_CHAOXING).takeIf { it.isNotBlank() }
+        } catch (t: Throwable) {
+            clearChaoxingCookies()
+            null
         }
     }
 
-    /** Used by "delete all local data": drop the blob, the preference file and the keystore key. */
-    fun wipeAll() {
-        prefs.edit().clear().commit()
-        clearCredentials()
+    fun clearChaoxingCookies() {
+        prefs.edit().remove(KEY_CHAOXING_COOKIES).commit()
+        deleteKey(KEY_ALIAS_CHAOXING)
     }
 
-    private fun getOrCreateKey(): SecretKey {
+    /** Used by "delete all local data": drop the blob, the preference file and the keystore keys. */
+    fun wipeAll() {
+        prefs.edit().clear().commit()
+        deleteKey(KEY_ALIAS_CREDENTIALS)
+        deleteKey(KEY_ALIAS_CHAOXING)
+    }
+
+    private fun deleteKey(alias: String) {
+        runCatching {
+            val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+            if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+        }
+    }
+
+    private fun getOrCreateKey(alias: String): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
+            alias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -86,29 +117,31 @@ class SecureStore(context: Context) {
         return generator.generateKey()
     }
 
-    private fun encrypt(plain: String): String {
+    private fun encrypt(plain: String, alias: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(alias))
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
         return Base64.encodeToString(iv + ciphertext, Base64.NO_WRAP)
     }
 
-    private fun decrypt(blob: String): String {
+    private fun decrypt(blob: String, alias: String): String {
         val bytes = Base64.decode(blob, Base64.NO_WRAP)
         if (bytes.size <= IV_BYTES) throw IllegalArgumentException("invalid blob")
         val iv = bytes.copyOfRange(0, IV_BYTES)
         val ciphertext = bytes.copyOfRange(IV_BYTES, bytes.size)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(alias), GCMParameterSpec(128, iv))
         return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
     }
 
     companion object {
         private const val KEYSTORE = "AndroidKeyStore"
-        private const val KEY_ALIAS = "todaycourse.credentials.v1"
+        private const val KEY_ALIAS_CREDENTIALS = "todaycourse.credentials.v1"
+        private const val KEY_ALIAS_CHAOXING = "todaycourse.chaoxing.v1"
         private const val PREFS = "todaycourse_secure"
         private const val KEY_CREDENTIALS = "credentials_blob"
+        private const val KEY_CHAOXING_COOKIES = "chaoxing_cookie_blob"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12
     }

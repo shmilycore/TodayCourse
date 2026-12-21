@@ -1,5 +1,6 @@
 package com.todaycourse.app.data
 
+import com.todaycourse.app.core.Grade
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -49,5 +50,33 @@ class AppStateLogicTest {
         assertFalse(AppState().hapticFeedbackEnabled)
         assertTrue(AppState().autoSyncEnabled)
         assertFalse(AppState().showCourseDetails)
+    }
+
+    @Test
+    fun examSchedulePreferencesDefaultOff() {
+        val defaults = AppState()
+        assertFalse(defaults.showExamsInSchedule)
+        assertFalse(defaults.examSchedulePromptSeen)
+        val changed = defaults.copy(showExamsInSchedule = true, examSchedulePromptSeen = true)
+        assertTrue(changed.showExamsInSchedule)
+        assertTrue(changed.examSchedulePromptSeen)
+    }
+
+    @Test
+    fun scheduleThemeCatalogFallsBackToSky() {
+        assertEquals("sky", ScheduleThemeCatalog.normalize(""))
+        assertEquals("sky", ScheduleThemeCatalog.normalize("unknown-theme"))
+        assertEquals("forest", ScheduleThemeCatalog.normalize("forest"))
+        assertEquals(6, ScheduleThemeCatalog.Ids.size)
+        assertEquals("sky", AppState().scheduleTheme)
+    }
+
+    @Test
+    fun gradesDefaultToJwcSourceAndKeepLocalChaoxingSource() {
+        val legacy = Grade("1", "数学", "90", "2", "4.0", "考试", "2026秋")
+        assertEquals("jwc", legacy.source)
+        assertEquals("", legacy.detail)
+        val local = legacy.copy(id = "cx-1-2", source = "chaoxing", kind = "学习通")
+        assertEquals("chaoxing", local.source)
     }
 }

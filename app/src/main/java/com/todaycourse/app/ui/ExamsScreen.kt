@@ -3,6 +3,8 @@ package com.todaycourse.app.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,12 +24,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,10 +42,11 @@ import com.todaycourse.app.data.AppController
 import com.todaycourse.app.ui.theme.AppTheme
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
+import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.abs
 
 @Composable
 fun ExamsScreen(
@@ -71,12 +77,91 @@ fun ExamsScreen(
     val haptics = LocalAppHaptics.current
     val reveal = remember(selectedTab) { Animatable(0f) }
     LaunchedEffect(selectedTab) {
-        reveal.animateTo(1f, tween(240, easing = AppMotion.EaseOut))
+        reveal.animateTo(1f, tween(420, easing = AppMotion.EaseOut))
     }
     val revealValue: () -> Float = { reveal.value }
+    // Horizontal swipe between 未考 and 已考. The list content peeks after the finger while
+    // dragging (the title and tab bar stay put) and the new tab slides in from the swipe side.
+    val scope = rememberCoroutineScope()
+    val swipeShift = remember { Animatable(0f) }
+    val shiftValue: () -> Float = { swipeShift.value }
+    var enterDirection by remember { mutableIntStateOf(0) }
+    val currentTab by rememberUpdatedState(selectedTab)
+    val currentCanSwipe by rememberUpdatedState(exams.isNotEmpty())
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(haptics) {
+                val switchDistance = 56.dp.toPx()
+                val flingVelocity = 380.dp.toPx()
+                val peekLimit = 30.dp.toPx()
+                val slop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var locked = false
+                    var cancelled = false
+                    var totalDx = 0f
+                    val samples = ArrayDeque<Pair<Long, Float>>()
+                    samples.add(down.uptimeMillis to down.position.x)
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val dxTotal = change.position.x - down.position.x
+                        val dyTotal = change.position.y - down.position.y
+                        if (!locked) {
+                            if (abs(dxTotal) > slop && abs(dxTotal) > abs(dyTotal)) {
+                                locked = true
+                            } else if (abs(dyTotal) > slop) {
+                                cancelled = true
+                                break
+                            }
+                        }
+                        if (locked) {
+                            totalDx += change.position.x - samples.last().second
+                            samples.add(change.uptimeMillis to change.position.x)
+                            while (samples.size > 2 && change.uptimeMillis - samples.first().first > 120) {
+                                samples.removeFirst()
+                            }
+                            change.consume()
+                            val peek = (totalDx * 0.32f).coerceIn(-peekLimit, peekLimit)
+                            scope.launch { swipeShift.snapTo(peek) }
+                        }
+                    }
+                    if (locked && !cancelled) {
+                        val first = samples.first()
+                        val last = samples.last()
+                        val elapsed = (last.first - first.first).coerceAtLeast(1)
+                        val velocity = (last.second - first.second) / elapsed * 1000f
+                        val tab = currentTab
+                        var switched = false
+                        if (currentCanSwipe) {
+                            val direction = when {
+                                totalDx < -switchDistance || velocity < -flingVelocity -> 1
+                                totalDx > switchDistance || velocity > flingVelocity -> -1
+                                else -> 0
+                            }
+                            val target = (tab + direction).coerceIn(0, 1)
+                            if (target != tab) {
+                                switched = true
+                                haptics.tick()
+                                enterDirection = direction
+                                selectedTab = target
+                            }
+                        }
+                        scope.launch {
+                            if (switched) {
+                                swipeShift.snapTo(0f)
+                            } else {
+                                swipeShift.animateTo(0f, tween(160, easing = AppMotion.EaseOut))
+                            }
+                        }
+                    } else if (locked) {
+                        scope.launch { swipeShift.animateTo(0f, tween(120)) }
+                    }
+                }
+            },
         state = listState,
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -107,9 +192,11 @@ fun ExamsScreen(
                             onTabSelected = { index ->
                                 if (index != selectedTab) {
                                     haptics.tick()
+                                    enterDirection = if (index > selectedTab) 1 else -1
                                     selectedTab = index
                                 }
                             },
+                            modifier = Modifier.lockHorizontalDrag(),
                         )
                     }
                 }
@@ -131,7 +218,7 @@ fun ExamsScreen(
         if (selectedTab == 0) {
             if (upcoming.isEmpty()) {
                 item(key = "upcoming-empty") {
-                    TabReveal(revealValue) {
+                    TabReveal(revealValue, order = 0, direction = enterDirection, shift = shiftValue) {
                         EmptyStateCard(
                             title = "没有待考的考试",
                             body = "本学期的考试都已结束，已考的 ${past.size} 场记录在“已考”里。",
@@ -140,19 +227,19 @@ fun ExamsScreen(
                 }
             } else {
                 item(key = "exam-hero") {
-                    TabReveal(revealValue) {
+                    TabReveal(revealValue, order = 0, direction = enterDirection, shift = shiftValue) {
                         ExamHeroCard(upcoming.first())
                     }
                 }
                 val rest = upcoming.drop(1)
                 if (rest.isNotEmpty()) {
                     item(key = "upcoming-label") {
-                        TabReveal(revealValue) {
+                        TabReveal(revealValue, order = 1, direction = enterDirection, shift = shiftValue) {
                             SectionLabel("接下来的考试", modifier = Modifier.padding(top = 8.dp))
                         }
                     }
-                    itemsIndexed(rest, key = { index, exam -> "up-${exam.id}-$index" }) { _, exam ->
-                        TabReveal(revealValue) {
+                    itemsIndexed(rest, key = { index, exam -> "up-${exam.id}-$index" }) { index, exam ->
+                        TabReveal(revealValue, order = 2 + index, direction = enterDirection, shift = shiftValue) {
                             ExamRowCard(exam)
                         }
                     }
@@ -161,7 +248,7 @@ fun ExamsScreen(
         } else {
             if (past.isEmpty()) {
                 item(key = "past-empty") {
-                    TabReveal(revealValue) {
+                    TabReveal(revealValue, order = 0, direction = enterDirection, shift = shiftValue) {
                         EmptyStateCard(
                             title = "还没有已考记录",
                             body = "考试结束后，记录会自动从“未考”移到“已考”。",
@@ -169,8 +256,8 @@ fun ExamsScreen(
                     }
                 }
             } else {
-                itemsIndexed(past, key = { index, exam -> "past-${exam.id}-$index" }) { _, exam ->
-                    TabReveal(revealValue) {
+                itemsIndexed(past, key = { index, exam -> "past-${exam.id}-$index" }) { index, exam ->
+                    TabReveal(revealValue, order = index, direction = enterDirection, shift = shiftValue) {
                         ExamRowCard(exam)
                     }
                 }
@@ -180,26 +267,33 @@ fun ExamsScreen(
 }
 
 @Composable
-private fun TabReveal(progress: () -> Float, content: @Composable () -> Unit) {
+private fun TabReveal(
+    progress: () -> Float,
+    order: Int = 0,
+    direction: Int = 0,
+    shift: () -> Float = { 0f },
+    content: @Composable () -> Unit,
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                val value = progress()
+                // Read the shared clock but start each card a little later, so a tab switch
+                // unfolds from the hero card down through the list instead of blinking at once.
+                val delay = (order.coerceAtLeast(0) * 0.085f).coerceAtMost(0.42f)
+                val span = (1f - delay).coerceAtLeast(0.4f)
+                val value = ((progress() - delay) / span).coerceIn(0f, 1f)
                 alpha = value
-                translationY = (1f - value) * 14.dp.toPx()
+                translationY = (1f - value) * 16.dp.toPx()
+                // `shift` follows the finger during a horizontal swipe; `direction` brings the
+                // incoming tab in from the side the swipe came from.
+                translationX = shift() + direction * (1f - value) * 30.dp.toPx()
+                val scale = 0.975f + 0.025f * value
+                scaleX = scale
+                scaleY = scale
             },
     ) {
         content()
-    }
-}
-
-private fun examTimeRange(exam: Exam): String {
-    return when {
-        exam.startTime.isNotBlank() && exam.endTime.isNotBlank() -> "${exam.startTime}–${exam.endTime}"
-        exam.startTime.isNotBlank() -> exam.startTime
-        exam.rawTime.isNotBlank() -> exam.rawTime
-        else -> "时间待定"
     }
 }
 
@@ -398,6 +492,31 @@ private fun ExamRowCard(exam: Exam) {
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Keeps the tab row itself fixed in place. Miuix enables scrolling as soon as the tabs are a
+ * pixel wider than the track (tab widths are rounded, so this depends on the screen density),
+ * which lets the whole bar be dragged sideways. Horizontal drags are swallowed here before the
+ * row can see them; taps and vertical list scrolling pass through untouched, so only the
+ * selected block inside the bar moves when a tab is tapped.
+ */
+private fun Modifier.lockHorizontalDrag(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var locked = false
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) break
+            if (!locked) {
+                val dx = abs(change.position.x - down.position.x)
+                val dy = abs(change.position.y - down.position.y)
+                locked = dx > viewConfiguration.touchSlop && dx > dy
+            }
+            if (locked) change.consume()
         }
     }
 }

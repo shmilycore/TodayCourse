@@ -11,6 +11,13 @@ import java.io.FileOutputStream
 import java.time.LocalDate
 import java.time.YearMonth
 
+object ScheduleThemeCatalog {
+    const val DefaultId = "sky"
+    val Ids = setOf("sky", "forest", "sunset", "macaron", "morandi", "ink")
+
+    fun normalize(id: String): String = id.takeIf { it in Ids } ?: DefaultId
+}
+
 data class AppState(
     val courses: List<Course> = emptyList(),
     val exams: List<Exam> = emptyList(),
@@ -19,9 +26,12 @@ data class AppState(
     val termYear: Int = 0,
     val termAutumn: Boolean = true,
     val themeMode: String = "system",
+    val scheduleTheme: String = ScheduleThemeCatalog.DefaultId,
     val rememberCredentials: Boolean = true,
     val showCourseDetails: Boolean = false,
     val courseDetailPromptSeen: Boolean = false,
+    val showExamsInSchedule: Boolean = false,
+    val examSchedulePromptSeen: Boolean = false,
     val hapticFeedbackEnabled: Boolean = false,
     val autoSyncEnabled: Boolean = true,
     val autoUpdateCheckEnabled: Boolean = true,
@@ -29,6 +39,7 @@ data class AppState(
     val lastSyncAt: String = "",
     val lastSyncMessage: String = "",
     val lastSyncStatus: String = "",
+    val chaoxingGradesUpdatedAt: String = "",
 )
 
 /** Academic year + term used by the JWC APIs (xnm = autumn year, xqm = 3 autumn / 12 spring). */
@@ -55,9 +66,12 @@ object AppStateCodec {
         root.put("termYear", state.termYear)
         root.put("termAutumn", state.termAutumn)
         root.put("themeMode", state.themeMode)
+        root.put("scheduleTheme", ScheduleThemeCatalog.normalize(state.scheduleTheme))
         root.put("rememberCredentials", state.rememberCredentials)
         root.put("showCourseDetails", state.showCourseDetails)
         root.put("courseDetailPromptSeen", state.courseDetailPromptSeen)
+        root.put("showExamsInSchedule", state.showExamsInSchedule)
+        root.put("examSchedulePromptSeen", state.examSchedulePromptSeen)
         root.put("hapticFeedbackEnabled", state.hapticFeedbackEnabled)
         root.put("autoSyncEnabled", state.autoSyncEnabled)
         root.put("autoUpdateCheckEnabled", state.autoUpdateCheckEnabled)
@@ -65,6 +79,7 @@ object AppStateCodec {
         root.put("lastSyncAt", state.lastSyncAt)
         root.put("lastSyncMessage", state.lastSyncMessage)
         root.put("lastSyncStatus", state.lastSyncStatus)
+        root.put("chaoxingGradesUpdatedAt", state.chaoxingGradesUpdatedAt)
         return root.toString()
     }
 
@@ -80,9 +95,12 @@ object AppStateCodec {
             themeMode = root.optString("themeMode", "system").let {
                 if (it == "light" || it == "dark") it else "system"
             },
+            scheduleTheme = ScheduleThemeCatalog.normalize(root.optString("scheduleTheme")),
             rememberCredentials = root.optBoolean("rememberCredentials", true),
             showCourseDetails = root.optBoolean("showCourseDetails", false),
             courseDetailPromptSeen = root.optBoolean("courseDetailPromptSeen", false),
+            showExamsInSchedule = root.optBoolean("showExamsInSchedule", false),
+            examSchedulePromptSeen = root.optBoolean("examSchedulePromptSeen", false),
             hapticFeedbackEnabled = root.optBoolean("hapticFeedbackEnabled", false),
             autoSyncEnabled = root.optBoolean("autoSyncEnabled", true),
             autoUpdateCheckEnabled = root.optBoolean("autoUpdateCheckEnabled", true),
@@ -90,6 +108,7 @@ object AppStateCodec {
             lastSyncAt = root.optString("lastSyncAt"),
             lastSyncMessage = root.optString("lastSyncMessage"),
             lastSyncStatus = root.optString("lastSyncStatus"),
+            chaoxingGradesUpdatedAt = root.optString("chaoxingGradesUpdatedAt"),
         )
     }
 

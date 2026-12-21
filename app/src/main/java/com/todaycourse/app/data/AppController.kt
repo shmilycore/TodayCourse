@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.todaycourse.app.BuildConfig
 import com.todaycourse.app.core.Course
+import com.todaycourse.app.core.Grade
 import com.todaycourse.app.core.defaultTermStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +49,7 @@ class AppController(context: Context) {
     private val store = AppStateStore(File(appContext.filesDir, "todaycourse-state.json"))
     private val secureStore = SecureStore(appContext)
     private val jwcClient = JwcClient()
+    private val chaoxingClient = ChaoxingGradesClient()
     private val updateClient = UpdateClient()
     private val updateDownloader = UpdateDownloader(appContext)
     private val updateInstaller = UpdateInstaller(appContext)
@@ -56,8 +58,10 @@ class AppController(context: Context) {
     private var updateDownloadJob: Job? = null
     private var updateDownloadId: Long? = null
     private var pendingUpdateFile: File? = null
+    private var chaoxingJob: Job? = null
 
     private val initialSaved = secureStore.readCredentials()
+    private val initialChaoxingCookie = secureStore.readChaoxingCookies()
 
     var state by mutableStateOf(store.load())
         private set
@@ -66,6 +70,24 @@ class AppController(context: Context) {
         private set
 
     var hasSavedCredentials by mutableStateOf(initialSaved != null)
+        private set
+
+    var hasChaoxingSession by mutableStateOf(!initialChaoxingCookie.isNullOrBlank())
+        private set
+
+    var chaoxingSyncing by mutableStateOf(false)
+        private set
+
+    /** Set after a successful timetable sync; the root shows the teacher/classroom prompt once. */
+    var courseDetailPromptRequest by mutableStateOf(false)
+        private set
+
+    fun consumeCourseDetailPromptRequest() {
+        courseDetailPromptRequest = false
+    }
+
+    /** Latest local-only Chaoxing sync status shown on the grades page. */
+    var chaoxingMessage by mutableStateOf("")
         private set
 
     var syncing by mutableStateOf(false)
@@ -101,6 +123,82 @@ class AppController(context: Context) {
         if (safe != state.themeMode) persist(state.copy(themeMode = safe))
     }
 
+    fun setScheduleTheme(id: String) {
+        val safe = ScheduleThemeCatalog.normalize(id)
+        if (safe != state.scheduleTheme) persist(state.copy(scheduleTheme = safe))
+    }
+
+    /** Stores the WebView cookie encrypted on device after the user finishes Chaoxing login. */
+    fun saveChaoxingCookie(cookie: String): Boolean {
+        val trimmed = cookie.trim()
+        if (trimmed.isEmpty()) {
+            chaoxingMessage = "没有取得学习通登录会话，请重新登录"
+            return false
+        }
+        if (!secureStore.saveChaoxingCookies(trimmed)) {
+            chaoxingMessage = "无法在本机加密保存学习通会话，请重试"
+            return false
+        }
+        hasChaoxingSession = true
+        chaoxingMessage = ""
+        return true
+    }
+
+    /**
+     * Pulls Chaoxing study scores with the locally saved session cookie. Results stay in the
+     * app's private state file; nothing is uploaded anywhere.
+     */
+    fun refreshChaoxingGrades() {
+        if (chaoxingSyncing) return
+        val cookie = secureStore.readChaoxingCookies()
+        if (cookie.isNullOrBlank()) {
+            hasChaoxingSession = false
+            chaoxingMessage = "请先登录学习通"
+            return
+        }
+        chaoxingSyncing = true
+        chaoxingMessage = "正在读取学习通成绩…"
+        chaoxingJob?.cancel()
+        chaoxingJob = appScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { chaoxingClient.fetchGrades(cookie) }.getOrElse {
+                    ChaoxingGradeSyncResult(false, emptyList(), "读取学习通成绩失败，请检查网络后重试")
+                }
+            }
+            chaoxingSyncing = false
+            if (result.sessionExpired) {
+                secureStore.clearChaoxingCookies()
+                hasChaoxingSession = false
+            }
+            chaoxingMessage = result.message
+            if (result.ok) {
+                val now = LocalDateTime.now().withNano(0).toString()
+                val jwcGrades = state.grades.filter { it.source != "chaoxing" }
+                persist(
+                    state.copy(
+                        grades = (result.grades + jwcGrades).sortedWith(gradeOrder),
+                        chaoxingGradesUpdatedAt = now,
+                    )
+                )
+            }
+        }
+    }
+
+    fun clearChaoxingSession() {
+        chaoxingJob?.cancel()
+        chaoxingJob = null
+        chaoxingSyncing = false
+        secureStore.clearChaoxingCookies()
+        hasChaoxingSession = false
+        chaoxingMessage = "已退出学习通"
+        persist(
+            state.copy(
+                grades = state.grades.filter { it.source != "chaoxing" },
+                chaoxingGradesUpdatedAt = "",
+            )
+        )
+    }
+
     fun setShowCourseDetails(enabled: Boolean) {
         if (state.showCourseDetails == enabled && state.courseDetailPromptSeen) return
         persist(state.copy(showCourseDetails = enabled, courseDetailPromptSeen = true))
@@ -108,6 +206,15 @@ class AppController(context: Context) {
 
     fun dismissCourseDetailPrompt() {
         if (!state.courseDetailPromptSeen) persist(state.copy(courseDetailPromptSeen = true))
+    }
+
+    fun setShowExamsInSchedule(enabled: Boolean) {
+        if (state.showExamsInSchedule == enabled && state.examSchedulePromptSeen) return
+        persist(state.copy(showExamsInSchedule = enabled, examSchedulePromptSeen = true))
+    }
+
+    fun dismissExamSchedulePrompt() {
+        if (!state.examSchedulePromptSeen) persist(state.copy(examSchedulePromptSeen = true))
     }
 
     fun setAutoSync(enabled: Boolean) {
@@ -406,10 +513,16 @@ class AppController(context: Context) {
         updateDownloader.cleanup()
         updateState = UpdateUiState()
         manualUpdateNotice = null
+        courseDetailPromptRequest = false
+        chaoxingJob?.cancel()
+        chaoxingJob = null
 
         secureStore.wipeAll()
         hasSavedCredentials = false
         savedStudentId = ""
+        hasChaoxingSession = false
+        chaoxingSyncing = false
+        chaoxingMessage = ""
         val today = LocalDate.now()
         val (year, autumn) = autoTermFor(today)
         val fresh = AppState(
@@ -417,6 +530,7 @@ class AppController(context: Context) {
             termYear = year,
             termAutumn = autumn,
             themeMode = "system",
+            scheduleTheme = ScheduleThemeCatalog.DefaultId,
             rememberCredentials = false,
         )
         store.wipe()
@@ -520,12 +634,14 @@ class AppController(context: Context) {
         val updatedLabels = ArrayList<String>()
         var next = state
 
+        var coursesSynced = false
         when (val part = payload.courses) {
             is PartResult.Ok -> {
                 // Remote data replaces synced courses; courses added by hand stay untouched.
                 val manual = next.courses.filter { it.source == "manual" && part.data.none { remote -> remote.id == it.id } }
                 next = next.copy(courses = (part.data + manual).sortedWith(courseOrder))
                 updatedLabels.add("课表 ${part.data.size} 门")
+                coursesSynced = part.data.isNotEmpty()
             }
             is PartResult.Failed -> failed.add("课表" to part.message)
         }
@@ -582,6 +698,9 @@ class AppController(context: Context) {
             rememberCredentials = remember && saveWarning == null,
         )
         persist(next)
+        if (coursesSynced && !next.courseDetailPromptSeen) {
+            courseDetailPromptRequest = true
+        }
 
         val detail = buildString {
             append(message)
@@ -603,6 +722,11 @@ class AppController(context: Context) {
     companion object {
         private val courseOrder = compareBy<Course>(
             { it.day }, { it.startPeriod }, { it.endPeriod }, { it.name }, { it.id }
+        )
+        private val gradeOrder = compareBy<Grade>(
+            { if (it.source == "chaoxing") 1 else 0 },
+            { it.name },
+            { it.id },
         )
     }
 }

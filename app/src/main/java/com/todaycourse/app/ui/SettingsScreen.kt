@@ -29,12 +29,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,27 +57,27 @@ import com.todaycourse.app.data.AppState
 import com.todaycourse.app.data.UpdatePhase
 import com.todaycourse.app.data.formatUpdateSize
 import com.todaycourse.app.ui.theme.AppTheme
+import com.todaycourse.app.ui.theme.ScheduleTheme
+import com.todaycourse.app.ui.theme.ScheduleThemes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Privacy
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.utils.SinkFeedback
+import top.yukonga.miuix.kmp.utils.pressable
 
 private enum class SettingsModule(val title: String, val caption: String) {
     Account("教务账户", "登录状态、自动同步与立即同步"),
@@ -85,6 +88,33 @@ private enum class SettingsModule(val title: String, val caption: String) {
     About("关于", "版本、作者与开源说明"),
 }
 
+/**
+ * Lets the shared bars in `TodayCourseRoot` follow the settings page without owning its
+ * navigation: the top bar reads the open detail's title and scroll state, its back button
+ * raises [closeRequests], and the bottom bar hides while a detail page is showing.
+ */
+@Stable
+class SettingsChrome {
+    /** Title of the open detail page, or null while the settings list is showing. */
+    var detailTitle: String? by mutableStateOf(null)
+        internal set
+    /** Whether the open detail page is scrolled far enough for its title to float. */
+    var detailScrolled: Boolean by mutableStateOf(false)
+        internal set
+    /** Raised by the shared top bar's back button and consumed here. */
+    internal var closeRequests by mutableIntStateOf(0)
+
+    fun requestCloseDetail() {
+        closeRequests++
+    }
+
+    internal fun reset() {
+        detailTitle = null
+        detailScrolled = false
+        closeRequests = 0
+    }
+}
+
 @Composable
 fun SettingsScreen(
     controller: AppController,
@@ -92,29 +122,31 @@ fun SettingsScreen(
     listState: LazyListState,
     onOpenLogin: () -> Unit,
     showDialog: (DialogSpec) -> Unit,
+    chrome: SettingsChrome,
     backGesturesEnabled: Boolean = true,
-    onDetailOpenChange: (Boolean) -> Unit = {},
 ) {
     val colors = AppTheme.colors
     val haptics = LocalAppHaptics.current
     val scope = rememberCoroutineScope()
 
     var displayedModule by remember { mutableStateOf<SettingsModule?>(null) }
-    DisposableEffect(Unit) {
-        onDispose { onDetailOpenChange(false) }
-    }
     val detailEnter = remember { Animatable(0f) }
     val detailExit = remember { Animatable(0f) }
     val backGesture = remember { Animatable(0f) }
     var closingDetail by remember { mutableStateOf(false) }
     var detailEnterJob by remember { mutableStateOf<Job?>(null) }
 
+    DisposableEffect(chrome) {
+        onDispose { chrome.reset() }
+    }
+
     val openModule: (SettingsModule) -> Unit = { module ->
-        haptics.tap()
-        if (displayedModule == null) {
+        if (displayedModule == null && !closingDetail) {
+            haptics.tap()
             closingDetail = false
-            onDetailOpenChange(true)
             displayedModule = module
+            chrome.detailTitle = module.title
+            chrome.detailScrolled = false
             detailEnterJob?.cancel()
             detailEnterJob = scope.launch {
                 backGesture.snapTo(0f)
@@ -125,8 +157,6 @@ fun SettingsScreen(
                     animationSpec = tween(AppMotion.DetailEnterMs, easing = AppMotion.EaseOut),
                 )
             }
-        } else {
-            displayedModule = module
         }
     }
 
@@ -150,11 +180,20 @@ fun SettingsScreen(
                     animationSpec = tween(duration, easing = AppMotion.EaseIn),
                 )
                 displayedModule = null
-                onDetailOpenChange(false)
+                chrome.detailTitle = null
+                chrome.detailScrolled = false
                 detailEnter.snapTo(0f)
                 detailExit.snapTo(0f)
                 closingDetail = false
             }
+        }
+    }
+
+    // The back arrow now lives in the shared top bar; it asks for a close through the chrome.
+    LaunchedEffect(chrome, chrome.closeRequests) {
+        if (chrome.closeRequests > 0) {
+            haptics.tap()
+            requestCloseDetail()
         }
     }
 
@@ -182,7 +221,8 @@ fun SettingsScreen(
                     animationSpec = tween(duration, easing = AppMotion.EaseIn),
                 )
                 displayedModule = null
-                onDetailOpenChange(false)
+                chrome.detailTitle = null
+                chrome.detailScrolled = false
                 detailEnter.snapTo(0f)
                 detailExit.snapTo(0f)
                 closingDetail = false
@@ -200,30 +240,42 @@ fun SettingsScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        SettingsMainList(
-            controller = controller,
-            scaffoldPadding = scaffoldPadding,
-            listState = listState,
-            onOpenModule = openModule,
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background),
+    ) {
+        // The top bar and the gesture bar belong to the root Scaffold, so this page only owns
+        // its lists: opening a detail page slides the list aside and slides the detail in.
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val covered = if (displayedModule != null) {
-                        (1f - maxOf(
+                    // 1 means "detail closed": the main page sits at its resting position with no
+                    // horizontal offset. Keeping this at 0 when no detail is shown shifted the
+                    // entire settings page 10% to the left and clipped its left edge.
+                    val progress = if (displayedModule != null) {
+                        maxOf(
                             1f - detailEnter.value,
                             backGesture.value,
                             detailExit.value,
-                        )).coerceIn(0f, 1f)
+                        ).coerceIn(0f, 1f)
                     } else {
-                        0f
+                        1f
                     }
-                    val scale = 1f - 0.035f * covered
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = 1f - 0.10f * covered
+                    translationX = -size.width * 0.10f * (1f - progress)
                 },
-        )
+        ) {
+            SettingsMainList(
+                controller = controller,
+                scaffoldPadding = scaffoldPadding,
+                listState = listState,
+                onOpenModule = openModule,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.background),
+            )
+        }
 
         val shown = displayedModule
         if (shown != null) {
@@ -236,11 +288,7 @@ fun SettingsScreen(
                             backGesture.value,
                             detailExit.value,
                         ).coerceIn(0f, 1f)
-                        translationX = size.width * 0.28f * progress
-                        val scale = 1f - 0.05f * progress
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = 1f - 0.22f * progress
+                        translationX = size.width * progress
                     }
                     .background(colors.background),
             ) {
@@ -248,10 +296,7 @@ fun SettingsScreen(
                     module = shown,
                     controller = controller,
                     scaffoldPadding = scaffoldPadding,
-                    onBack = {
-                        haptics.tap()
-                        requestCloseDetail()
-                    },
+                    onScrolledChange = { chrome.detailScrolled = it },
                     onOpenLogin = onOpenLogin,
                     showDialog = showDialog,
                 )
@@ -332,8 +377,11 @@ private fun moduleSummary(
     }
     SettingsModule.Term ->
         "${termDisplayName(state.termYear, state.termAutumn)} · 第 1 周 ${formatDateWithWeekday(state.termStart)}"
-    SettingsModule.Appearance ->
-        "$themeLabel · ${if (state.showCourseDetails) "显示教师和教室" else "仅显示课程名"}"
+    SettingsModule.Appearance -> buildString {
+        append("${ScheduleThemes.byId(state.scheduleTheme).name}主题 · $themeLabel · ")
+        append(if (state.showCourseDetails) "显示教师和教室" else "仅显示课程名")
+        if (state.showExamsInSchedule) append(" · 考试入课表")
+    }
     SettingsModule.Interaction ->
         if (state.hapticFeedbackEnabled) "触感反馈已开启" else "触感反馈已关闭（默认）"
     SettingsModule.Data ->
@@ -356,10 +404,16 @@ private fun ModuleCard(
         animationSpec = tween(90, easing = AppMotion.EaseOut),
         label = "moduleCardPressed",
     )
+    val pressFeedback = remember { SinkFeedback() }
     SoftCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp)
+            .pressable(
+                interactionSource = interaction,
+                indication = pressFeedback,
+                delay = null,
+            )
             .clip(RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interaction,
@@ -413,56 +467,33 @@ private fun SettingsDetailPage(
     module: SettingsModule,
     controller: AppController,
     scaffoldPadding: PaddingValues,
-    onBack: () -> Unit,
+    onScrolledChange: (Boolean) -> Unit,
     onOpenLogin: () -> Unit,
     showDialog: (DialogSpec) -> Unit,
 ) {
     val colors = AppTheme.colors
     val detailListState = rememberLazyListState()
-    val detailBackdrop = rememberLayerBackdrop()
-    val isScrolled by remember {
-        derivedStateOf { detailListState.canScrollBackward }
+    val currentOnScrolledChange by rememberUpdatedState(onScrolledChange)
+    LaunchedEffect(detailListState) {
+        snapshotFlow { detailListState.canScrollBackward }
+            .distinctUntilChanged()
+            .collect { scrolled -> currentOnScrolledChange(scrolled) }
     }
 
-    Scaffold(
-        containerColor = colors.background,
-        topBar = {
-            GlassTopAppBar(
-                title = module.title,
-                isContentScrolled = isScrolled,
-                backdrop = detailBackdrop,
-                expandable = false,
-                progressiveBlur = true,
-                bandOverhang = 28.dp,
-                navigationIcon = {
-                    GlassIconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                            contentDescription = "返回设置",
-                            modifier = Modifier.size(22.dp),
-                            tint = colors.inkSoft,
-                        )
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(detailBackdrop)
-                .background(colors.background),
-            state = detailListState,
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = innerPadding.calculateTopPadding() + 4.dp,
-                bottom = maxOf(
-                    scaffoldPadding.calculateBottomPadding(),
-                    innerPadding.calculateBottomPadding(),
-                ) + 16.dp,
-            ),
-        ) {
+    // The shared glass top bar in the root Scaffold shows this page's title and back arrow, so
+    // the list only needs to keep clear of it.
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background),
+        state = detailListState,
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = scaffoldPadding.calculateTopPadding() + 4.dp,
+            bottom = scaffoldPadding.calculateBottomPadding() + 16.dp,
+        ),
+    ) {
             item(key = "detail-caption-${module.name}") {
                 Text(
                     text = module.caption,
@@ -489,7 +520,6 @@ private fun SettingsDetailPage(
                     SettingsModule.About -> AboutDetail(controller = controller)
                 }
             }
-        }
     }
 }
 
@@ -763,8 +793,45 @@ private fun AppearanceDetail(controller: AppController) {
             onCheckedChange = { controller.setShowCourseDetails(it) },
         )
         CardDivider()
+        SettingSwitchRow(
+            title = "在课表中显示考试",
+            detail = "把有具体日期的考试按开始时间放进课表对应时段，默认关闭；之后可随时在这里修改。",
+            checked = state.showExamsInSchedule,
+            onCheckedChange = { controller.setShowExamsInSchedule(it) },
+        )
+        CardDivider()
         Text(
-            text = "课表课程色",
+            text = "课表主题",
+            color = colors.ink,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Text(
+            text = "六套清新配色，均按浅色与深色模式适配，并保持课程文字清晰可读。",
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ScheduleThemes.all.forEach { theme ->
+                ScheduleThemeOption(
+                    theme = theme,
+                    selected = state.scheduleTheme == theme.id,
+                    onClick = { controller.setScheduleTheme(theme.id) },
+                )
+            }
+        }
+        CardDivider()
+        val currentTheme = ScheduleThemes.byId(state.scheduleTheme)
+        Text(
+            text = "当前主题 · ${currentTheme.name}",
             color = colors.ink,
             fontSize = 14.sp,
             lineHeight = 20.sp,
@@ -787,12 +854,91 @@ private fun AppearanceDetail(controller: AppController) {
             }
         }
         Text(
-            text = "海蓝 · 薄荷 · 杏橙 · 玫瑰 · 稻金 · 鸢尾",
+            text = currentTheme.description,
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
             color = colors.inkMuted,
             fontSize = 12.sp,
             lineHeight = 18.sp,
         )
+    }
+}
+
+@Composable
+private fun ScheduleThemeOption(
+    theme: ScheduleTheme,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressFeedback = remember { SinkFeedback(sinkAmount = 0.97f) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressable(
+                interactionSource = interaction,
+                indication = pressFeedback,
+                delay = null,
+            )
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) colors.accentSoft else colors.background)
+            .squircleBorder(
+                width = 1.dp,
+                color = if (selected) colors.accent else colors.hairline,
+                cornerRadius = 12.dp,
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = theme.name,
+                color = if (selected) colors.accent else colors.ink,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            )
+            Text(
+                text = theme.description,
+                modifier = Modifier.padding(top = 2.dp),
+                color = colors.inkMuted,
+                fontSize = 11.5.sp,
+                lineHeight = 17.sp,
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                theme.colors(colors.isDark).forEach { courseColor ->
+                    Box(
+                        modifier = Modifier
+                            .width(11.dp)
+                            .height(16.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(courseColor.bar),
+                    )
+                }
+            }
+            if (selected) {
+                Text(
+                    text = "当前",
+                    modifier = Modifier.padding(top = 4.dp),
+                    color = colors.accent,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
     }
 }
 
@@ -868,7 +1014,7 @@ private fun DataDetail(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "课表、考试、成绩、学期和设置偏好都保存在应用私有目录。没有云同步，不接入统计、广告或更新服务。只有你选择记住登录信息时，学号和密码才会用系统密钥库加密保存；自动同步只使用已保存的登录信息，可在设置中关闭。",
+                        text = "课表、考试、成绩、学期和设置偏好都保存在应用私有目录。没有云同步，不接入统计、广告或更新服务。只有你选择记住登录信息时，学号和密码才会用系统密钥库加密保存；自动同步只使用已保存的登录信息，可在设置中关闭。学习通成绩由本机直接读取，会话 Cookie 同样只加密保存在本机，不上传云端。",
                         modifier = Modifier.padding(top = 4.dp),
                         color = colors.inkSoft,
                         fontSize = 13.sp,
@@ -1009,7 +1155,7 @@ private fun AboutDetail(controller: AppController) {
             lineHeight = 18.sp,
         )
         Text(
-            text = "只做课表、考试和成绩的本地工具。",
+            text = "面向柳州职业技术大学学生的本地优先课表、考试与成绩应用。",
             modifier = Modifier.padding(top = 10.dp),
             color = colors.inkSoft,
             fontSize = 13.sp,
@@ -1340,9 +1486,16 @@ private fun SettingSwitchRow(
         animationSpec = tween(90, easing = AppMotion.EaseOut),
         label = "settingRowPressed",
     )
+    val pressFeedback = remember { SinkFeedback() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .pressable(
+                interactionSource = interaction,
+                indication = pressFeedback,
+                enabled = enabled,
+                delay = null,
+            )
             .clip(RoundedCornerShape(10.dp))
             .background(rowColor)
             .clickable(
@@ -1448,5 +1601,6 @@ private fun ChoiceChip(
             lineHeight = 18.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         ),
+        indication = remember { SinkFeedback() },
     )
 }

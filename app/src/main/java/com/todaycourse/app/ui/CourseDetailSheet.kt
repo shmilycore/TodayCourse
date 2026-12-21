@@ -23,7 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
 import com.todaycourse.app.core.Course
+import com.todaycourse.app.core.Exam
 import com.todaycourse.app.ui.theme.AppTheme
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
@@ -37,31 +39,58 @@ import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 fun CourseDetailSheet(
     course: Course?,
     onDismiss: () -> Unit,
+    exam: Exam? = null,
 ) {
     val colors = AppTheme.colors
     var lastCourse by remember { mutableStateOf(course) }
-    LaunchedEffect(course) {
-        if (course != null) lastCourse = course
+    var lastExam by remember { mutableStateOf(exam) }
+    LaunchedEffect(course, exam) {
+        if (course != null || exam != null) {
+            lastCourse = course
+            lastExam = exam
+        }
     }
-    val shown = course ?: lastCourse ?: return
+    val shownCourse = course ?: lastCourse
+    val shownExam = exam ?: lastExam
+    if (shownCourse == null && shownExam == null) return
     val screenHeight = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.height.toDp()
     }
-    val rows = buildList {
-        add("教师" to shown.teacher.ifBlank { "未填写" })
-        add("教室" to shown.room.ifBlank { "未填写" })
-        add("星期" to weekdayNames[shown.day.coerceIn(1, 7) - 1])
-        add("节次" to TimeSlots.periodLabel(shown.startPeriod, shown.endPeriod))
+    val rows = if (shownExam != null) buildList {
+        val date = runCatching { LocalDate.parse(shownExam.date) }.getOrNull()
         add(
-            "时间" to "${TimeSlots.startTime(shown.startPeriod)}–${TimeSlots.endTime(shown.endPeriod)}",
+            "日期" to if (date != null) {
+                "${formatMonthDay(shownExam.date)} ${weekdayNames[date.dayOfWeek.value - 1]}"
+            } else {
+                shownExam.date
+            },
         )
-        add("周次" to shown.weeks.ifBlank { "每周" })
-        if (shown.note.isNotBlank()) add("备注" to shown.note)
+        add("时间" to examTimeRange(shownExam))
+        add("地点" to shownExam.room.ifBlank { "未填写" })
+        if (shownExam.seat.isNotBlank()) add("座位" to shownExam.seat)
+        add("考核方式" to shownExam.kind.ifBlank { "未填写" })
+        if (shownExam.rawTime.isNotBlank() && shownExam.rawTime != examTimeRange(shownExam)) {
+            add("原始时间" to shownExam.rawTime)
+        }
+    } else if (shownCourse != null) {
+        buildList {
+            add("教师" to shownCourse.teacher.ifBlank { "未填写" })
+            add("教室" to shownCourse.room.ifBlank { "未填写" })
+            add("星期" to weekdayNames[shownCourse.day.coerceIn(1, 7) - 1])
+            add("节次" to TimeSlots.periodLabel(shownCourse.startPeriod, shownCourse.endPeriod))
+            add(
+                "时间" to "${TimeSlots.startTime(shownCourse.startPeriod)}–${TimeSlots.endTime(shownCourse.endPeriod)}",
+            )
+            add("周次" to shownCourse.weeks.ifBlank { "每周" })
+            if (shownCourse.note.isNotBlank()) add("备注" to shownCourse.note)
+        }
+    } else {
+        emptyList()
     }
 
     OverlayBottomSheet(
-        show = course != null,
-        title = shown.name.ifBlank { "课程详情" },
+        show = course != null || exam != null,
+        title = shownExam?.name?.ifBlank { "考试详情" } ?: shownCourse?.name?.ifBlank { "课程详情" } ?: "详情",
         backgroundColor = colors.card,
         enableWindowDim = true,
         cornerRadius = 22.dp,

@@ -83,6 +83,84 @@ class FormattingTest {
     }
 
     @Test
+    fun weekPagerMappingUsesMondayAndClampsEdges() {
+        assertEquals("2026-08-31", mondayForWeekPage(0, "2026-08-31"))
+        assertEquals("2026-12-21", mondayForWeekPage(16, "2026-08-31"))
+        assertEquals(16, weekPageForMonday("2026-12-21", "2026-08-31"))
+        assertEquals(0, weekPageForMonday("2026-08-01", "2026-08-31"))
+        assertEquals(MaxScheduleWeek - 1, weekPageForMonday("2030-01-01", "2026-08-31"))
+        assertEquals(0, weekPageForMonday("bad-date", "2026-08-31"))
+    }
+
+    @Test
+    fun examScheduleMapsDateAndTimeToTimetablePeriods() {
+        val exams = listOf(
+            com.todaycourse.app.core.Exam(
+                id = "e1",
+                name = "思想道德与法治",
+                date = "2026-12-22",
+                startTime = "15:00",
+                endTime = "16:00",
+                rawTime = "",
+                room = "博闻楼 301",
+                seat = "12",
+                kind = "笔试",
+            ),
+            com.todaycourse.app.core.Exam(
+                id = "e2",
+                name = "电工电子技术基础",
+                date = "2026-12-24",
+                startTime = "09:00",
+                endTime = "11:00",
+                rawTime = "",
+                room = "博闻楼 208",
+                seat = "",
+                kind = "笔试",
+            ),
+            com.todaycourse.app.core.Exam(
+                id = "e3",
+                name = "无日期考试",
+                date = "",
+                startTime = "09:00",
+                endTime = "11:00",
+                rawTime = "",
+                room = "",
+                seat = "",
+                kind = "",
+            ),
+            com.todaycourse.app.core.Exam(
+                id = "e4",
+                name = "无时间考试",
+                date = "2026-12-23",
+                startTime = "",
+                endTime = "",
+                rawTime = "",
+                room = "",
+                seat = "",
+                kind = "",
+            ),
+        )
+        val week = listOf(
+            "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24",
+            "2026-12-25", "2026-12-26", "2026-12-27",
+        )
+        val blocks = examScheduleCoursesForWeek(exams, week)
+        assertEquals(2, blocks.size)
+        val first = blocks.first()
+        assertEquals("exam:e1", first.id)
+        assertEquals(2, first.day)
+        assertEquals(6, first.startPeriod)
+        assertEquals(7, first.endPeriod)
+        assertEquals("考试 · 15:00–16:00", first.note)
+        assertEquals("exam", first.source)
+        val second = blocks[1]
+        assertEquals(4, second.day)
+        assertEquals(2, second.startPeriod)
+        assertEquals(4, second.endPeriod)
+        assertTrue(examScheduleCoursesForWeek(exams, emptyList()).isEmpty())
+    }
+
+    @Test
     fun weeksDisplayFallsBackToEveryWeek() {
         assertEquals("每周", weeksDisplay(""))
         assertEquals("每周", weeksDisplay("   "))

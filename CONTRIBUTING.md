@@ -1,22 +1,22 @@
 # 参与贡献
 
-感谢你愿意改进 TodayCourse。请在提交议题（Issue）或合并请求前阅读本指南。
+感谢你愿意改进 TodayCourse。请在提交 Issue 或 Pull Request 前阅读本指南。
 
 ## 基本规则
 
-- 参与贡献即表示你同意将贡献按 [MIT 许可证](LICENSE) 授权。
+- 参与贡献即表示你同意将贡献按 [MIT License](LICENSE) 授权。
 - 不要提交从其他项目复制的代码或资源，除非其许可证与 MIT 兼容并在 PR 中明确说明。
 - 不要提交任何真实凭据、签名密钥、学号、密码或教务 Cookie。测试数据必须是明显的假数据。
-- 保持功能边界：TodayCourse 只做课表、考试、成绩与必要的登录和设置；新功能请先开议题讨论。
+- 保持功能边界：TodayCourse 只做课表、考试、成绩与必要的登录/设置；新功能请先开 Issue 讨论。
 - 移动端界面控件与外观使用 Miuix，设计遵循 [docs/DESIGN.md](docs/DESIGN.md) 中的 unslop 方向。
 
 ## 开发环境
 
 - JDK 21
-- Android SDK：平台 `android-37.2`、构建工具 `37.0.0`、平台工具
+- Android SDK：Platform `android-37.2`、Build-Tools `37.0.0`、Platform-Tools
 - Android NDK `29.0.14206865`
-- Rust 稳定版：`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`（编译目标名称以 rustup 实际支持为准）
-- 系统需可运行 `bash`（Windows 上可使用 Git Bash 或适用于 Linux 的 Windows 子系统执行脚本）
+- Rust stable：`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`（target 名称以 rustup 实际支持为准）
+- 系统需可运行 `bash`（Windows 上可使用 Git Bash 或 WSL 执行脚本）
 
 克隆后先在项目根创建 `local.properties`：
 
@@ -47,11 +47,11 @@ git config core.hooksPath .githooks
 ## 分支与提交
 
 - 主分支为 `main`，请从 `main` 切出短分支开发，例如 `feat/manual-course-edit`、`fix/grade-rounding`、`docs/sync-notes`。
-- 提交信息使用[约定式提交规范](https://www.conventionalcommits.org/zh-hans/v1.0.0/)：`feat:`、`fix:`、`docs:`、`test:`、`refactor:`、`chore:`。例如：
+- 提交信息使用 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/)：`feat:`、`fix:`、`docs:`、`test:`、`refactor:`、`chore:`。例如：
 
   ```text
-  feat(schedule): 支持点击空白格添加课程
-  fix(security): 关闭记住开关时清除 Keystore 别名
+  feat(schedule): allow tapping an empty slot to add a course
+  fix(security): clear keystore alias when the remember switch is turned off
   ```
 
 - 一个 PR 只做一件事，标题清晰，正文按 PR 模板填写改动与验证方式。
@@ -64,7 +64,7 @@ git config core.hooksPath .githooks
 - [ ] `scripts/ci.sh` 全绿（或本地环境无法运行 Android 部分时，至少 Rust 全部通过并在 PR 中说明）
 - [ ] 未提交 `keystore.properties`、`*.jks`、`local.properties`、APK、`app/build`、`rust-core/target`、`jniLibs/*.so`
 - [ ] `git status` 干净，提交历史没有真实密码或密钥
-- [ ] 面向用户的行为变化已更新 `CHANGELOG.md` 的“未发布”段落
+- [ ] 面向用户的行为变化已更新 `CHANGELOG.md` 的 `Unreleased` 段落
 - [ ] 涉及版本号时同步更新 `app/build.gradle.kts`、`CHANGELOG.md` 与 README 验证记录
 
 ## 发布流程（维护者）
@@ -72,7 +72,7 @@ git config core.hooksPath .githooks
 1. 更新 `versionCode` / `versionName`、`CHANGELOG.md` 与 `docs/VERIFICATION.md`。
 2. 在干净工作区运行 `scripts/ci.sh`，并以签名配置构建 release APK。
 3. 校验 `apksigner verify` 与 `zipalign -c -P 16 4`。
-4. 打四段式版本标签（例如 `v1.0.0.0`）并推送，在 GitHub 发布页附上 APK 与 SHA-256，不要把 APK 提交进仓库。
+4. 打 `vX.Y.Z` 标签并推送，在 GitHub Releases 附上 APK 与 SHA-256，不要把 APK 提交进仓库。
 
 ## 安全问题
 
