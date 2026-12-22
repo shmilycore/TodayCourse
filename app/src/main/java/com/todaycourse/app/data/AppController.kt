@@ -1,6 +1,7 @@
 package com.todaycourse.app.data
 
 import android.content.Context
+import android.webkit.CookieManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -62,15 +63,24 @@ class AppController(context: Context) {
 
     private val initialSaved = secureStore.readCredentials()
     private val initialChaoxingCookie = secureStore.readChaoxingCookies()
+    private val initialJwcSession = secureStore.readJwcSession()
 
     var state by mutableStateOf(store.load())
         private set
 
-    var savedStudentId by mutableStateOf(initialSaved?.first.orEmpty())
+    var savedStudentId by mutableStateOf(
+        initialJwcSession?.studentId?.takeIf { it.isNotBlank() } ?: initialSaved?.first.orEmpty()
+    )
         private set
 
     var hasSavedCredentials by mutableStateOf(initialSaved != null)
         private set
+
+    var hasJwcSession by mutableStateOf(initialJwcSession != null)
+        private set
+
+    val hasJwcAccount: Boolean
+        get() = hasJwcSession || hasSavedCredentials
 
     var hasChaoxingSession by mutableStateOf(!initialChaoxingCookie.isNullOrBlank())
         private set
@@ -462,6 +472,21 @@ class AppController(context: Context) {
         }
     }
 
+    /** Stores the CAS/JWC session cookies captured by the school login WebView. */
+    fun saveJwcSession(session: JwcSession): Boolean {
+        val student = session.studentId.trim().ifBlank { savedStudentId }.take(32)
+        val next = session.copy(studentId = student)
+        if (!next.hasJwcSession()) return false
+        if (!secureStore.saveJwcSession(next)) return false
+        hasJwcSession = true
+        savedStudentId = student
+        // The new WebView flow no longer needs the encrypted password.
+        secureStore.clearCredentials()
+        hasSavedCredentials = false
+        persist(state.copy(rememberCredentials = false))
+        return true
+    }
+
     fun setTerm(academicYear: Int, autumn: Boolean) {
         persist(state.copy(termYear = academicYear, termAutumn = autumn))
     }
@@ -499,8 +524,14 @@ class AppController(context: Context) {
 
     fun clearLoginInfo() {
         secureStore.clearCredentials()
+        secureStore.clearJwcSession()
         hasSavedCredentials = false
+        hasJwcSession = false
         savedStudentId = ""
+        runCatching {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+        }
         persist(state.copy(rememberCredentials = false))
     }
 
@@ -518,7 +549,12 @@ class AppController(context: Context) {
         chaoxingJob = null
 
         secureStore.wipeAll()
+        runCatching {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+        }
         hasSavedCredentials = false
+        hasJwcSession = false
         savedStudentId = ""
         hasChaoxingSession = false
         chaoxingSyncing = false
@@ -572,6 +608,41 @@ class AppController(context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: JwcException) {
+            val message = e.message.orEmpty()
+            if (message.contains("412")) {
+                recordFailure("教务登录入口需要网页校验，请点“登录并同步”通过学校统一身份认证登录。")
+            } else {
+                recordFailure(message.ifBlank { "请稍后重试" })
+            }
+        } catch (e: Exception) {
+            recordFailure("同步时出现异常，请稍后重试。")
+        } finally {
+            syncing = false
+        }
+    }
+
+    suspend fun syncWithSession(session: JwcSession? = null): SyncNotice {
+        if (syncing) return SyncNotice(false, "正在同步", "上一次同步还没有结束，请稍候。")
+        val active = session ?: secureStore.readJwcSession()
+            ?: return SyncNotice(false, "还没有登录教务", "请先点“登录并同步”通过学校统一身份认证登录。")
+        syncing = true
+        return try {
+            val payload = withContext(Dispatchers.IO) {
+                jwcClient.syncWithSession(active, state.termYear, state.termAutumn)
+            }
+            val parts = listOf(payload.courses, payload.exams, payload.grades)
+            val loginExpired = parts.all { it is PartResult.Failed && it.message.contains("重新登录") }
+            if (loginExpired) {
+                secureStore.clearJwcSession()
+                hasJwcSession = false
+                savedStudentId = ""
+                recordFailure("教务登录会话已过期，请重新登录。")
+            } else {
+                applySessionPayload(payload)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: JwcException) {
             recordFailure(e.message ?: "请稍后重试")
         } catch (e: Exception) {
             recordFailure("同步时出现异常，请稍后重试。")
@@ -582,8 +653,10 @@ class AppController(context: Context) {
 
     suspend fun syncSaved(): SyncNotice {
         if (syncing) return SyncNotice(false, "正在同步", "上一次同步还没有结束，请稍候。")
+        val session = secureStore.readJwcSession()
+        if (session != null) return syncWithSession(session)
         val saved = secureStore.readCredentials()
-            ?: return SyncNotice(false, "还没有保存登录信息", "请先登录教务并同步一次。")
+            ?: return SyncNotice(false, "还没有登录教务", "请先点“登录并同步”通过学校统一身份认证登录。")
         return sync(saved.first, saved.second, remember = true)
     }
 
@@ -606,7 +679,7 @@ class AppController(context: Context) {
     fun maybeAutoSync() {
         if (!AutoSyncPolicy.shouldSync(
                 enabled = state.autoSyncEnabled,
-                hasSavedCredentials = hasSavedCredentials,
+                hasSavedCredentials = hasJwcAccount,
                 syncing = syncing,
                 lastSyncAt = state.lastSyncAt,
             )
@@ -614,7 +687,7 @@ class AppController(context: Context) {
         appScope.launch {
             if (!AutoSyncPolicy.shouldSync(
                     enabled = state.autoSyncEnabled,
-                    hasSavedCredentials = hasSavedCredentials,
+                    hasSavedCredentials = hasJwcAccount,
                     syncing = syncing,
                     lastSyncAt = state.lastSyncAt,
                 )
@@ -623,13 +696,14 @@ class AppController(context: Context) {
         }
     }
 
-    private fun applyPayload(
-        payload: SyncPayload,
-        studentId: String,
-        password: String,
-        remember: Boolean,
-    ): SyncNotice {
-        val now = LocalDateTime.now().withNano(0).toString()
+    private data class MergedPayload(
+        val next: AppState,
+        val status: String,
+        val message: String,
+        val coursesSynced: Boolean,
+    )
+
+    private fun mergePayload(payload: SyncPayload): MergedPayload {
         val failed = ArrayList<Pair<String, String>>()
         val updatedLabels = ArrayList<String>()
         var next = state
@@ -671,6 +745,48 @@ class AppController(context: Context) {
             else -> "已更新${updatedLabels.joinToString("、")}；" +
                 failed.joinToString("；") { "${it.first}未更新：${it.second}" }
         }
+        return MergedPayload(next, status, message, coursesSynced)
+    }
+
+    private fun commitPayload(
+        merged: MergedPayload,
+        rememberCredentials: Boolean,
+        saveWarning: String? = null,
+    ): SyncNotice {
+        val now = LocalDateTime.now().withNano(0).toString()
+        val next = merged.next.copy(
+            lastSyncAt = now,
+            lastSyncMessage = merged.message,
+            lastSyncStatus = merged.status,
+            rememberCredentials = rememberCredentials && saveWarning == null,
+        )
+        persist(next)
+        if (merged.coursesSynced && !next.courseDetailPromptSeen) {
+            courseDetailPromptRequest = true
+        }
+
+        val detail = buildString {
+            append(merged.message)
+            if (saveWarning != null) append(" 另外，$saveWarning。")
+        }
+        return when {
+            merged.status == "success" && saveWarning == null -> SyncNotice(true, "同步完成", detail)
+            merged.status == "failed" -> SyncNotice(false, "同步未完成", detail)
+            else -> SyncNotice(
+                merged.status == "partial",
+                if (merged.status == "partial") "部分同步完成" else "同步完成",
+                detail,
+            )
+        }
+    }
+
+    private fun applyPayload(
+        payload: SyncPayload,
+        studentId: String,
+        password: String,
+        remember: Boolean,
+    ): SyncNotice {
+        val merged = mergePayload(payload)
 
         // Credentials were accepted by CAS. Persist or forget them according to the user's choice.
         var saveWarning: String? = null
@@ -690,28 +806,11 @@ class AppController(context: Context) {
             hasSavedCredentials = false
             savedStudentId = ""
         }
-
-        next = next.copy(
-            lastSyncAt = now,
-            lastSyncMessage = message,
-            lastSyncStatus = status,
-            rememberCredentials = remember && saveWarning == null,
-        )
-        persist(next)
-        if (coursesSynced && !next.courseDetailPromptSeen) {
-            courseDetailPromptRequest = true
-        }
-
-        val detail = buildString {
-            append(message)
-            if (saveWarning != null) append(" 另外，$saveWarning。")
-        }
-        return when {
-            status == "success" && saveWarning == null -> SyncNotice(true, "同步完成", detail)
-            status == "failed" -> SyncNotice(false, "同步未完成", detail)
-            else -> SyncNotice(status == "partial", if (status == "partial") "部分同步完成" else "同步完成", detail)
-        }
+        return commitPayload(merged, rememberCredentials = remember, saveWarning = saveWarning)
     }
+
+    private fun applySessionPayload(payload: SyncPayload): SyncNotice =
+        commitPayload(mergePayload(payload), rememberCredentials = false)
 
     private fun recordFailure(message: String): SyncNotice {
         val now = LocalDateTime.now().withNano(0).toString()

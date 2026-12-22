@@ -1,5 +1,6 @@
 package com.todaycourse.app.data
 
+import com.todaycourse.app.BuildConfig
 import com.todaycourse.app.core.Course
 import com.todaycourse.app.core.Exam
 import com.todaycourse.app.core.Grade
@@ -44,6 +45,23 @@ class JwcClient {
     fun sync(studentId: String, password: String, academicYear: Int, autumn: Boolean): SyncPayload {
         val cookies = SessionCookies()
         login(studentId, password, cookies)
+        return fetchPayload(cookies, academicYear, autumn)
+    }
+
+    /** Uses the session cookies captured from the CAS login WebView; no native password login. */
+    fun syncWithSession(session: JwcSession, academicYear: Int, autumn: Boolean): SyncPayload {
+        if (!session.hasJwcSession()) throw JwcException("教务登录会话无效，请重新登录")
+        val cookies = SessionCookies()
+        cookies.seed(AUTH_HOST, session.authCookie)
+        cookies.seed(JW_HOST, session.jwCookie)
+        return fetchPayload(cookies, academicYear, autumn)
+    }
+
+    private fun fetchPayload(
+        cookies: SessionCookies,
+        academicYear: Int,
+        autumn: Boolean,
+    ): SyncPayload {
         val (xnm, xqm) = jwcTermCode(academicYear, autumn)
 
         val courses = runPart {
@@ -258,6 +276,9 @@ class JwcClient {
                 if (next.scheme != "http" || next.host !in ALLOWED_HOSTS) {
                     throw JwcException("教务返回了不受信任的跳转地址")
                 }
+                if (url.host == JW_HOST && next.host == AUTH_HOST) {
+                    throw JwcException("教务登录状态已失效，请重新登录")
+                }
                 redirects += 1
                 if (redirects > 8) throw JwcException("教务跳转次数过多，请稍后重试")
                 if (code == 307 || code == 308) {
@@ -299,6 +320,19 @@ class JwcClient {
             return map.entries.joinToString("; ") { "${it.key}=${it.value}" }
         }
 
+        fun seed(host: String, header: String) {
+            if (header.isBlank()) return
+            val map = byHost.getOrPut(host.lowercase()) { linkedMapOf() }
+            for (part in header.split(';')) {
+                val trimmed = part.trim()
+                val equals = trimmed.indexOf('=')
+                if (equals <= 0) continue
+                val name = trimmed.substring(0, equals).trim()
+                val value = trimmed.substring(equals + 1).trim()
+                if (name.isNotEmpty()) map[name] = value
+            }
+        }
+
         fun store(host: String, setCookies: List<String>) {
             val map = byHost.getOrPut(host.lowercase()) { linkedMapOf() }
             for (raw in setCookies) {
@@ -324,7 +358,14 @@ class JwcClient {
         private const val SERVICE = "$JW_ORIGIN/sso/jziotlogin"
         private const val LOGIN_PAGE =
             "$AUTH_ORIGIN/authserver/login?service=http%3A%2F%2Fzfjw.lzzy.net%2Fsso%2Fjziotlogin"
-        private const val USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 TodayCourse/1.0.0.0"
+
+        /**
+         * HTTPS login page for the WebView. The WAF's shmat.js sets Secure cookies, so loading
+         * over HTTPS avoids a challenge loop; the CAS service itself remains the HTTP JWC URL.
+         */
+        const val WEB_LOGIN_URL =
+            "https://$AUTH_HOST/authserver/login?service=http%3A%2F%2Fzfjw.lzzy.net%2Fsso%2Fjziotlogin"
+        private val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 TodayCourse/${BuildConfig.VERSION_NAME}"
     }
 }

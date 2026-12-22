@@ -1,5 +1,28 @@
 # 构建与验证记录
 
+## 当前构建验证（1.0.2.2：教务登录改为 WebView，修复校外网络无法登录）
+
+- 验证日期：2026-12-22
+- 版本：TodayCourse `1.0.2.2`（版本代码 `10202`；上一正式版本为 `1.0.2.1` / `10201`）
+- 状态：本地构建验证完成，尚未推送或发布到 GitHub / Gitee
+- 当前工作区 release APK：`app/build/outputs/apk/release/app-release.apk`（本地副本 `dist/TodayCourse-1.0.2.2.apk`）
+- 文件大小：30,878,568 字节
+- SHA-256：`b3dceda7637e05f12ac3780b61476bc0267877efdc3c35774dd8a69f5931f514`
+- 版本配置：`app/build.gradle.kts` 的 `versionCode = 10202`、`versionName = "1.0.2.2"`。
+- 本轮内容：校外网络下学校统一身份认证入口返回 412 并加载 `~mantis/shmat.js` 页面校验脚本，原 OkHttp 登录无法执行脚本；登录页改为应用内 WebView 自动完成校验并收集 Cookie，会话加密保存在本机，课表/考试/成绩继续由 OkHttp 使用该会话读取。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 30 项通过：`AppStateLogicTest` 9、`FormattingTest` 11、`AutoSyncPolicyTest` 2、`JwcSessionTest` 3、`UpdateLogicTest` 5；0 失败、0 错误 |
+| `:app:lintDebug` | 0 个错误、17 个警告 |
+| `:app:assembleRelease` | 成功；release APK 30,878,568 字节，SHA-256 `b3dceda7637e05f12ac3780b61476bc0267877efdc3c35774dd8a69f5931f514` |
+| APK 签名与版本 | `apksigner verify` 通过（v2 方案），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`aapt2 dump badging` 确认 `versionCode=10202`、`versionName=1.0.2.2` |
+| 模拟器走查（Android 11 / Android 17，1080×2400） | 两台模拟器均通过校外网络打开教务 WebView，自动通过 412 页面校验并正常显示“柳州职业技术大学”统一身份认证登录表单；Android 17 使用 release APK 复测通过，设置页账户状态文案正常 |
+
+> 未验证项：没有有效学号，未在模拟器上完成真实登录提交与课表/考试/成绩数据同步；登录成功后的 Cookie 收集与同步逻辑已通过单元测试与代码审查，需要真机确认。
+
 ## 当前发布验证（1.0.2.1：正式版，修复学习通登录页在 Android 11–16 的显示异常，已发布）
 
 - 验证日期：2026-12-22

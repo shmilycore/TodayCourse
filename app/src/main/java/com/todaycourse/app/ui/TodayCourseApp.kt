@@ -570,8 +570,15 @@ private fun TodayCourseRoot(controller: AppController) {
             ) {
                 when (shownOverlay) {
                     RootOverlay.Login -> LoginScreen(
-                        controller = controller,
                         onClose = requestCloseOverlay,
+                        onLoggedIn = { session ->
+                            val saved = controller.saveJwcSession(session)
+                            if (saved) {
+                                requestCloseOverlay()
+                                controller.startSavedSync()
+                            }
+                            saved
+                        },
                     )
                     RootOverlay.ChaoxingLogin -> ChaoxingLoginScreen(
                         onClose = requestCloseOverlay,

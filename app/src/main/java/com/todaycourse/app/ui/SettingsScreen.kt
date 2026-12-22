@@ -362,14 +362,14 @@ private fun moduleSummary(
     themeLabel: String,
 ): String = when (module) {
     SettingsModule.Account -> {
-        val account = if (controller.hasSavedCredentials) {
-            "已保存 · ${controller.savedStudentId}"
+        val account = if (controller.hasJwcAccount) {
+            "已登录 · ${controller.savedStudentId.ifBlank { "教务账户" }}"
         } else {
             "未登录教务账户"
         }
         val sync = when {
             !state.autoSyncEnabled -> "自动同步关"
-            !controller.hasSavedCredentials -> "保存账号后自动同步"
+            !controller.hasJwcAccount -> "登录教务后自动同步"
             state.lastSyncAt.isNotBlank() -> "上次同步 ${formatSyncTimestamp(state.lastSyncAt)}"
             else -> "自动同步开"
         }
@@ -536,12 +536,12 @@ private fun AccountDetail(
         SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
             InfoRow(
                 title = "登录状态",
-                value = if (controller.hasSavedCredentials) {
-                    "已保存 · ${controller.savedStudentId}"
+                value = if (controller.hasJwcAccount) {
+                    "已登录 · ${controller.savedStudentId.ifBlank { "教务账户" }}"
                 } else {
-                    "未保存登录信息"
+                    "未登录教务账户"
                 },
-                valueColor = if (controller.hasSavedCredentials) colors.accent else colors.inkSoft,
+                valueColor = if (controller.hasJwcAccount) colors.accent else colors.inkSoft,
             )
             InfoRow(
                 title = "当前学期",
@@ -576,10 +576,10 @@ private fun AccountDetail(
         SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
             SettingSwitchRow(
                 title = "自动同步课表",
-                detail = if (controller.hasSavedCredentials) {
+                detail = if (controller.hasJwcAccount) {
                     "打开应用或回到前台时自动检查更新，最多每 30 分钟一次；考试和成绩也会一起更新。"
                 } else {
-                    "保存学号和密码后，打开应用或回到前台时会自动更新，最多每 30 分钟一次。"
+                    "登录教务后，打开应用或回到前台时会自动更新，最多每 30 分钟一次。"
                 },
                 checked = state.autoSyncEnabled,
                 onCheckedChange = { controller.setAutoSync(it) },
@@ -592,10 +592,10 @@ private fun AccountDetail(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !syncing,
             )
-            if (controller.hasSavedCredentials) {
+            if (controller.hasJwcAccount) {
                 Spacer(modifier = Modifier.height(8.dp))
                 SecondaryActionButton(
-                    text = if (syncing) "正在同步…" else "用已保存的账号立即同步",
+                    text = if (syncing) "正在同步…" else "用已保存的登录会话同步",
                     onClick = { controller.startSavedSync() },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !syncing,
@@ -611,7 +611,7 @@ private fun AccountDetail(
                 )
             }
             Text(
-                text = "同步只会把数据写进本机，不经过第三方服务器，也不会上传到云端。开启自动同步后，会在打开应用或回到前台且距上次同步超过 30 分钟时访问教务系统。",
+                text = "同步只会把数据写进本机，不经过第三方服务器，也不会上传到云端。开启自动同步后，会在打开应用或回到前台且距上次同步超过 30 分钟时访问教务系统；教务登录会话过期后需要重新登录。",
                 modifier = Modifier.padding(start = 4.dp, top = 10.dp),
                 color = colors.inkMuted,
                 fontSize = 12.sp,
@@ -1014,7 +1014,7 @@ private fun DataDetail(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "课表、考试、成绩、学期和设置偏好都保存在应用私有目录。没有云同步，不接入统计、广告或更新服务。只有你选择记住登录信息时，学号和密码才会用系统密钥库加密保存；自动同步只使用已保存的登录信息，可在设置中关闭。学习通成绩由本机直接读取，会话 Cookie 同样只加密保存在本机，不上传云端。",
+                        text = "课表、考试、成绩、学期和设置偏好都保存在应用私有目录。没有云同步，不接入统计、广告或更新服务。教务统一身份认证在应用内网页完成，登录会话 Cookie 使用系统密钥库加密保存在本机；自动同步只使用已保存的教务会话，可在设置中关闭。学习通成绩由本机直接读取，会话 Cookie 同样只加密保存在本机，不上传云端。",
                         modifier = Modifier.padding(top = 4.dp),
                         color = colors.inkSoft,
                         fontSize = 13.sp,
@@ -1081,17 +1081,18 @@ private fun DataDetail(
             CardDivider()
             DataRow(
                 title = "登录信息",
-                detail = if (controller.hasSavedCredentials) {
-                    "已保存学号 ${controller.savedStudentId} 与加密密码"
-                } else {
-                    "没有保存登录信息"
+                detail = when {
+                    controller.hasJwcSession -> "已加密保存教务登录会话" +
+                        controller.savedStudentId.takeIf { it.isNotBlank() }?.let { "（学号 $it）" }.orEmpty()
+                    controller.hasSavedCredentials -> "已保存学号 ${controller.savedStudentId} 与旧版加密登录信息"
+                    else -> "没有保存登录信息"
                 },
-                deleteEnabled = controller.hasSavedCredentials,
+                deleteEnabled = controller.hasJwcAccount,
                 onDelete = {
                     showDialog(
                         DialogSpec(
                             title = "删除登录信息？",
-                            summary = "将删除保存在本机的学号和密码。课表、考试和成绩不受影响。",
+                            summary = "将删除保存在本机的教务登录会话与登录信息。课表、考试和成绩不受影响。",
                             confirmLabel = "删除",
                             dismissLabel = "取消",
                             destructive = true,

@@ -87,11 +87,38 @@ class SecureStore(context: Context) {
         deleteKey(KEY_ALIAS_CHAOXING)
     }
 
+    /** Encrypted JWC CAS session captured from the school login WebView. */
+    fun saveJwcSession(session: JwcSession): Boolean {
+        if (!session.hasJwcSession()) return false
+        val encrypted = try {
+            encrypt(session.encode(), KEY_ALIAS_JWC)
+        } catch (t: Throwable) {
+            return false
+        }
+        return prefs.edit().putString(KEY_JWC_SESSION, encrypted).commit()
+    }
+
+    fun readJwcSession(): JwcSession? {
+        val blob = prefs.getString(KEY_JWC_SESSION, null) ?: return null
+        return try {
+            JwcSession.decode(decrypt(blob, KEY_ALIAS_JWC))
+        } catch (t: Throwable) {
+            clearJwcSession()
+            null
+        }
+    }
+
+    fun clearJwcSession() {
+        prefs.edit().remove(KEY_JWC_SESSION).commit()
+        deleteKey(KEY_ALIAS_JWC)
+    }
+
     /** Used by "delete all local data": drop the blob, the preference file and the keystore keys. */
     fun wipeAll() {
         prefs.edit().clear().commit()
         deleteKey(KEY_ALIAS_CREDENTIALS)
         deleteKey(KEY_ALIAS_CHAOXING)
+        deleteKey(KEY_ALIAS_JWC)
     }
 
     private fun deleteKey(alias: String) {
@@ -139,9 +166,11 @@ class SecureStore(context: Context) {
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS_CREDENTIALS = "todaycourse.credentials.v1"
         private const val KEY_ALIAS_CHAOXING = "todaycourse.chaoxing.v1"
+        private const val KEY_ALIAS_JWC = "todaycourse.jwc.v1"
         private const val PREFS = "todaycourse_secure"
         private const val KEY_CREDENTIALS = "credentials_blob"
         private const val KEY_CHAOXING_COOKIES = "chaoxing_cookie_blob"
+        private const val KEY_JWC_SESSION = "jwc_session_blob"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12
     }

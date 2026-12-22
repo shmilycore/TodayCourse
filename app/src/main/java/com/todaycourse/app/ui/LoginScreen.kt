@@ -1,108 +1,130 @@
 package com.todaycourse.app.ui
 
-import androidx.compose.foundation.layout.Arrangement
+import android.annotation.SuppressLint
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.todaycourse.app.data.AppController
+import androidx.compose.ui.viewinterop.AndroidView
+import com.todaycourse.app.data.JwcClient
+import com.todaycourse.app.data.JwcSession
 import com.todaycourse.app.ui.theme.AppTheme
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Hide
-import top.yukonga.miuix.kmp.icon.symbol.Lock
-import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import java.util.concurrent.atomic.AtomicReference
 
+private const val CAPTURE_JWC_USERNAME_JS = """
+(function () {
+  function report() {
+    try {
+      var el = document.querySelector('input[name="username"]') || document.querySelector('#username');
+      if (el && el.value && window.AndroidJwcBridge) {
+        window.AndroidJwcBridge.setStudentId(String(el.value));
+      }
+    } catch (e) {}
+  }
+  report();
+  if (!window.__todayCourseJwcUserHook) {
+    window.__todayCourseJwcUserHook = true;
+    document.addEventListener('input', report, true);
+    document.addEventListener('change', report, true);
+    document.addEventListener('submit', report, true);
+    document.addEventListener('click', report, true);
+  }
+})();
+"""
+
+/**
+ * School CAS login via WebView. The school's WAF runs a JavaScript challenge on non-campus
+ * networks; a browser-like WebView solves it automatically and gives us the resulting cookie
+ * session, which is then handed to [JwcClient] for the native data requests.
+ */
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun LoginScreen(
-    controller: AppController,
     onClose: () -> Unit,
+    onLoggedIn: (JwcSession) -> Boolean,
 ) {
     val colors = AppTheme.colors
-    val haptics = LocalAppHaptics.current
-    val scope = rememberCoroutineScope()
-    val syncing = controller.syncing
-    val state = controller.state
-    val savedStudentId = controller.savedStudentId
+    val context = LocalContext.current
+    var loading by remember { mutableStateOf(true) }
+    var hasSession by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf("") }
+    val finished = remember { booleanArrayOf(false) }
+    val capturedStudentId = remember { AtomicReference("") }
+    val webView = remember(context) { WebView(context) }
+    val currentOnLoggedIn by rememberUpdatedState(onLoggedIn)
+    val currentOnClose by rememberUpdatedState(onClose)
 
-    var studentId by remember { mutableStateOf(savedStudentId) }
-    var password by remember { mutableStateOf(TextFieldValue("")) }
-    var showPassword by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var dialog by remember { mutableStateOf<DialogSpec?>(null) }
+    val collectSession: () -> JwcSession = {
+        val manager = CookieManager.getInstance()
+        JwcSession(
+            authCookie = JwcSession.mergeCookieHeaders(
+                manager.getCookie("https://${JwcClient.AUTH_HOST}/authserver/"),
+                manager.getCookie("https://${JwcClient.AUTH_HOST}/"),
+                manager.getCookie("http://${JwcClient.AUTH_HOST}/authserver/"),
+                manager.getCookie("http://${JwcClient.AUTH_HOST}/"),
+            ),
+            jwCookie = JwcSession.mergeCookieHeaders(
+                manager.getCookie("https://${JwcClient.JW_HOST}/"),
+                manager.getCookie("http://${JwcClient.JW_HOST}/"),
+            ),
+            studentId = capturedStudentId.get(),
+        )
+    }
 
-    val submit: () -> Unit = {
-        if (controller.syncing) {
-            // Already syncing; ignore repeated taps.
-        } else {
-            val sid = studentId.trim()
-            val pwd = password.text
-            when {
-                sid.isEmpty() -> {
-                    haptics.reject()
-                    errorMessage = "请输入学号。"
+    val tryFinish: () -> Unit = {
+        if (!finished[0]) {
+            val manager = CookieManager.getInstance()
+            val session = collectSession()
+            if (!session.hasJwcSession()) {
+                errorText = "还没有完成教务登录，请先在学校统一身份认证页面登录。"
+            } else {
+                manager.flush()
+                hasSession = true
+                if (currentOnLoggedIn(session)) {
+                    finished[0] = true
+                } else {
+                    errorText = "无法在本机加密保存教务登录会话，请重试。"
                 }
-                pwd.isEmpty() && !(controller.hasSavedCredentials && controller.savedStudentId == sid) -> {
-                    haptics.reject()
-                    errorMessage = if (controller.hasSavedCredentials) {
-                        "更换学号后需要重新输入密码。"
-                    } else {
-                        "请输入密码。"
-                    }
-                }
-                else -> {
-                    errorMessage = null
-                    haptics.confirm()
-                    scope.launch {
-                        val notice = controller.sync(sid, pwd, controller.state.rememberCredentials)
-                        if (notice.title.startsWith("请填写")) {
-                            haptics.reject()
-                            errorMessage = notice.detail
-                        } else {
-                            val closeOnConfirm: (() -> Unit)? = if (notice.ok) onClose else null
-                            dialog = DialogSpec(
-                                title = notice.title,
-                                summary = notice.detail,
-                                confirmLabel = if (notice.ok) "完成" else "知道了",
-                                onConfirm = closeOnConfirm,
-                            )
-                        }
-                    }
-                }
+            }
+        }
+    }
+
+    DisposableEffect(webView) {
+        onDispose {
+            runCatching {
+                webView.stopLoading()
+                webView.loadUrl("about:blank")
+                webView.removeAllViews()
+                webView.destroy()
             }
         }
     }
@@ -116,17 +138,13 @@ fun LoginScreen(
                 navigationIcon = {
                     IconButton(
                         onClick = {
-                            if (!syncing) {
-                                haptics.tap()
-                                onClose()
-                            }
+                            if (!finished[0]) currentOnClose()
                         },
-                        enabled = !syncing,
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                             contentDescription = "返回",
-                            tint = if (syncing) colors.inkMuted.copy(alpha = 0.4f) else colors.inkSoft,
+                            tint = colors.inkSoft,
                         )
                     }
                 },
@@ -139,203 +157,141 @@ fun LoginScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+                .navigationBarsPadding(),
         ) {
             Text(
-                text = "用学号和密码登录学校统一身份认证，同步本学期的课表、考试和成绩。",
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                color = colors.inkSoft,
-                fontSize = 15.sp,
-                lineHeight = 23.sp,
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-            SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
-                Text(
-                    text = "同步范围",
-                    color = colors.inkMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = termDisplayName(state.termYear, state.termAutumn),
-                    modifier = Modifier.padding(top = 4.dp),
-                    color = colors.ink,
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = "第 1 周周一 ${formatDateWithWeekday(state.termStart)}。学期或周次不对，请返回设置里调整后再同步。",
-                    modifier = Modifier.padding(top = 2.dp),
-                    color = colors.inkSoft,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            TextField(
-                value = studentId,
-                onValueChange = {
-                    studentId = it.take(32).filterNot { ch -> ch == '\n' || ch == '\r' }
-                    errorMessage = null
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = "学号",
-                singleLine = true,
-                enabled = !syncing,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Next,
-                ),
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            TextField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    errorMessage = null
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = "密码",
-                singleLine = true,
-                enabled = !syncing,
-                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                trailingIcon = {
-                    IconButton(
-                        onClick = {
-                            haptics.tap()
-                            showPassword = !showPassword
-                        },
-                        enabled = !syncing,
-                    ) {
-                        Icon(
-                            imageVector = if (showPassword) {
-                                MiuixIcons.Symbol.Hide.toImageVector()
-                            } else {
-                                MiuixIcons.Symbol.Show.toImageVector()
-                            },
-                            contentDescription = if (showPassword) "隐藏密码" else "显示密码",
-                            tint = colors.inkMuted,
-                        )
-                    }
-                },
-            )
-            Text(
                 text = when {
-                    controller.hasSavedCredentials && password.text.isEmpty() ->
-                        "已保存学号和密码，密码留空即可沿用。"
-                    controller.hasSavedCredentials ->
-                        "留空密码会沿用已保存的密码。"
-                    else ->
-                        "密码只用于这次登录；只有开启下方开关才会保存在本机。"
+                    errorText.isNotBlank() -> errorText
+                    loading -> "正在打开学校统一身份认证…"
+                    hasSession -> "已检测到教务登录状态，正在保存会话并同步…"
+                    else -> "请在页面中登录学校统一身份认证；登录成功后会自动读取课表、考试和成绩。"
                 },
-                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-                color = colors.inkMuted,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.card)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                color = if (errorText.isNotBlank()) colors.danger else colors.inkMuted,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
-            SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "记住学号和密码",
-                            color = colors.ink,
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = "使用系统密钥库加密保存在本机；关闭后会删除已保存的登录信息。",
-                            modifier = Modifier.padding(top = 2.dp),
-                            color = colors.inkMuted,
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                        )
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                factory = {
+                    CookieManager.getInstance().apply {
+                        setAcceptCookie(true)
+                        setAcceptThirdPartyCookies(webView, true)
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Switch(
-                        checked = state.rememberCredentials,
-                        onCheckedChange = { checked ->
-                            if (!syncing) {
-                                haptics.tick()
-                                controller.setRememberCredentials(checked)
+                    webView.addJavascriptInterface(
+                        object {
+                            @JavascriptInterface
+                            fun setStudentId(value: String?) {
+                                capturedStudentId.set(value?.trim().orEmpty().take(32))
                             }
                         },
-                        enabled = !syncing,
+                        "AndroidJwcBridge",
                     )
-                }
-            }
+                    webView.apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.databaseEnabled = true
+                        settings.loadWithOverviewMode = true
+                        settings.useWideViewPort = true
+                        settings.setSupportMultipleWindows(false)
+                        settings.javaScriptCanOpenWindowsAutomatically = true
+                        settings.cacheMode = WebSettings.LOAD_DEFAULT
+                        webChromeClient = WebChromeClient()
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                loading = true
+                                if (isAuthHost(url.orEmpty()) || isJwcHost(url.orEmpty())) {
+                                    errorText = ""
+                                }
+                            }
 
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.Lock.toImageVector(),
-                    contentDescription = null,
-                    tint = colors.inkMuted,
-                )
-                Text(
-                    text = "登录只连接 authserver.lzzy.net 与 zfjw.lzzy.net，不经过第三方服务器。读取到的课表、考试和成绩只保存在本机。",
-                    modifier = Modifier.padding(start = 10.dp),
-                    color = colors.inkMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 19.sp,
-                )
-            }
+                            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                                if (isAuthHost(url.orEmpty())) {
+                                    view?.evaluateJavascript(CAPTURE_JWC_USERNAME_JS, null)
+                                }
+                            }
 
-            if (errorMessage != null) {
-                Text(
-                    text = errorMessage.orEmpty(),
-                    modifier = Modifier.padding(start = 4.dp, top = 16.dp),
-                    color = colors.danger,
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
-                )
-            }
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                loading = false
+                                val currentUrl = url.orEmpty()
+                                if (isAuthHost(currentUrl)) {
+                                    view?.evaluateJavascript(CAPTURE_JWC_USERNAME_JS, null)
+                                }
+                                val session = collectSession()
+                                hasSession = session.hasJwcSession()
+                                if (!finished[0] && hasSession && isJwcAuthenticatedLanding(currentUrl)) {
+                                    tryFinish()
+                                }
+                            }
 
-            PrimaryActionButton(
-                text = if (syncing) "正在登录并同步…" else "登录并同步",
-                onClick = submit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 24.dp),
-                enabled = !syncing,
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: android.webkit.WebResourceRequest?,
+                                error: android.webkit.WebResourceError?,
+                            ) {
+                                if (request?.isForMainFrame == true) {
+                                    loading = false
+                                    errorText = "无法打开教务页面，请检查网络连接后重试。"
+                                }
+                            }
+
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: android.webkit.WebResourceRequest?,
+                            ): Boolean {
+                                val uri = request?.url ?: return true
+                                if (uri.scheme.equals("about", ignoreCase = true)) return false
+                                val host = uri.host?.lowercase()
+                                if (host == JwcClient.AUTH_HOST || host == JwcClient.JW_HOST) return false
+                                errorText = "已阻止访问非学校教务页面。"
+                                return true
+                            }
+                        }
+                        loadUrl(JwcClient.WEB_LOGIN_URL)
+                    }
+                },
+                update = { view ->
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
+                },
             )
-            if (syncing) {
-                Text(
-                    text = "正在读取课表、考试和成绩，可能需要十几秒。",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp),
-                    color = colors.inkMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
-        }
 
-        AppDialogHost(
-            dialog = dialog,
-            clear = { dialog = null },
-        )
+            Text(
+                text = "登录页由学校统一身份认证提供；登录会话仅在本机加密保存，不上传云端。",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.card)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                color = colors.inkMuted,
+                fontSize = 11.5.sp,
+                lineHeight = 17.sp,
+            )
+        }
     }
+}
+
+private fun isAuthHost(url: String): Boolean {
+    if (url.isBlank()) return false
+    val host = runCatching { Uri.parse(url).host }.getOrNull()?.lowercase()
+    return host == JwcClient.AUTH_HOST
+}
+
+private fun isJwcHost(url: String): Boolean {
+    if (url.isBlank()) return false
+    val host = runCatching { Uri.parse(url).host }.getOrNull()?.lowercase()
+    return host == JwcClient.JW_HOST
+}
+
+private fun isJwcAuthenticatedLanding(url: String): Boolean {
+    if (url.isBlank()) return false
+    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase().orEmpty()
+    if (host != JwcClient.JW_HOST) return false
+    val path = uri.path.orEmpty().lowercase()
+    return !path.contains("login")
 }
