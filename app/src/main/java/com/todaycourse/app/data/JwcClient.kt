@@ -11,6 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import java.io.IOException
+import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
@@ -360,11 +361,26 @@ class JwcClient {
             "$AUTH_ORIGIN/authserver/login?service=http%3A%2F%2Fzfjw.lzzy.net%2Fsso%2Fjziotlogin"
 
         /**
-         * HTTPS login page for the WebView. The WAF's shmat.js sets Secure cookies, so loading
-         * over HTTPS avoids a challenge loop; the CAS service itself remains the HTTP JWC URL.
+         * Preferred HTTPS login page for the WebView. Off campus the WAF's shmat.js sets Secure
+         * cookies, so loading over HTTPS avoids a challenge loop. Some campus networks instead
+         * resolve AUTH_HOST to an internal server that only listens on HTTP, so [resolveWebLoginUrl]
+         * checks the resolved addresses and selects [WEB_LOGIN_URL_HTTP] for campus-only addresses.
          */
         const val WEB_LOGIN_URL =
             "https://$AUTH_HOST/authserver/login?service=http%3A%2F%2Fzfjw.lzzy.net%2Fsso%2Fjziotlogin"
+        const val WEB_LOGIN_URL_HTTP = LOGIN_PAGE
+
+        fun webLoginUrlFor(addresses: List<InetAddress>): String {
+            val campusOnly = addresses.isNotEmpty() && addresses.all {
+                it.isSiteLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isAnyLocalAddress
+            }
+            return if (campusOnly) WEB_LOGIN_URL_HTTP else WEB_LOGIN_URL
+        }
+
+        fun resolveWebLoginUrl(): String {
+            val addresses = runCatching { InetAddress.getAllByName(AUTH_HOST).toList() }.getOrDefault(emptyList())
+            return webLoginUrlFor(addresses)
+        }
         private val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 TodayCourse/${BuildConfig.VERSION_NAME}"
     }

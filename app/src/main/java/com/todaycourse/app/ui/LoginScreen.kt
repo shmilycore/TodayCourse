@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 
 private const val CAPTURE_JWC_USERNAME_JS = """
@@ -78,10 +81,16 @@ fun LoginScreen(
     var hasSession by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
     val finished = remember { booleanArrayOf(false) }
+    val loginUrlLoaded = remember { booleanArrayOf(false) }
+    var loginUrl by remember { mutableStateOf<String?>(null) }
     val capturedStudentId = remember { AtomicReference("") }
     val webView = remember(context) { WebView(context) }
     val currentOnLoggedIn by rememberUpdatedState(onLoggedIn)
     val currentOnClose by rememberUpdatedState(onClose)
+
+    LaunchedEffect(Unit) {
+        loginUrl = withContext(Dispatchers.IO) { JwcClient.resolveWebLoginUrl() }
+    }
 
     val collectSession: () -> JwcSession = {
         val manager = CookieManager.getInstance()
@@ -253,11 +262,16 @@ fun LoginScreen(
                                 return true
                             }
                         }
-                        loadUrl(JwcClient.WEB_LOGIN_URL)
                     }
                 },
                 update = { view ->
                     CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
+                    loginUrl?.let { url ->
+                        if (!loginUrlLoaded[0]) {
+                            loginUrlLoaded[0] = true
+                            view.loadUrl(url)
+                        }
+                    }
                 },
             )
 

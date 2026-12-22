@@ -13,7 +13,7 @@ TodayCourse 的教务协议依据用户提供的《逆向工程报告.md》和�
 
 ## 登录流程
 
-1. 应用内 WebView 打开 HTTPS 学校统一身份认证登录页（`https://authserver.lzzy.net/authserver/login?service=...`）。页面在校外网络可能先返回 412 并加载 `~mantis/shmat.js` 校验脚本，WebView 会像浏览器一样执行脚本、写入校验 Cookie 并重载，从而显示真实登录表单。
+1. 应用内 WebView 打开学校统一身份认证登录页。登录前会先解析 `authserver.lzzy.net`：校外公网地址使用 HTTPS（`https://authserver.lzzy.net/authserver/login?service=...`），页面可能先返回 412 并加载 `~mantis/shmat.js` 校验脚本，WebView 会像浏览器一样执行脚本、写入校验 Cookie 并重载，从而显示真实登录表单；校园网 DNS 返回校内私有地址（如 `10.88.83.60`，该内网入口仅监听 HTTP）时自动改用 HTTP 登录页（`http://authserver.lzzy.net/authserver/login?service=...`），避免 HTTPS 443 连接被拒绝。
 2. 用户在页面内完成登录（验证码、短信登录等由学校页面直接提供），CAS 成功后跳转到 `http://zfjw.lzzy.net/sso/jziotlogin` 并建立教务会话；WebView 从 `CookieManager` 收集 `authserver.lzzy.net` 与 `zfjw.lzzy.net` 的 Cookie。
 3. 会话 Cookie 使用系统密钥库 AES-256-GCM 加密保存在本机；之后的课表、考试、成绩请求由 OkHttp 直接发往 `zfjw.lzzy.net`，按主机附带 Cookie，不再使用密码程序化登录。
 4. 旧版已经保存的学号和密码仍可作为校园网环境的兼容路径；重新通过 WebView 登录后会自动清除旧密码，只保留加密会话。

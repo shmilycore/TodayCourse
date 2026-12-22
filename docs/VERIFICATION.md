@@ -1,5 +1,30 @@
 # 构建与验证记录
 
+## 当前发布验证（1.0.2.4：正式版，修复校园网下教务登录页无法打开，已发布）
+
+- 验证日期：2026-12-22
+- 版本：TodayCourse `1.0.2.4`（版本代码 `10204`；上一正式版本为 `1.0.2.3` / `10203`）
+- 状态：已推送并同步发布到 GitHub（`shmilycore/TodayCourse`）与 Gitee（`starrycore/today-course`）
+- 当前工作区 release APK：`app/build/outputs/apk/release/app-release.apk`（本地副本 `dist/TodayCourse-1.0.2.4.apk`；附件已上传到两侧 Release）
+- 文件大小：30,894,956 字节
+- SHA-256：`b08bd811a08541242e3fe95c9305904ab030ab6f66fdec5342b5a827a55e0353`
+- 版本配置：`app/build.gradle.kts` 的 `versionCode = 10204`、`versionName = "1.0.2.4"`。
+- 本轮内容：修复校园网下教务登录页无法打开（`ERR_CONNECTION_REFUSED`）：登录前解析 `authserver.lzzy.net`，校园网返回校内私有地址（`10.88.83.60`，443 拒绝连接、80 返回真实登录表单）时自动使用学校 HTTP 登录入口；校外公网地址（`222.217.36.102`）继续使用 HTTPS 并通过 `~mantis/shmat.js` 页面校验。新增 `JwcLoginUrlTest` 覆盖私网、公网与空地址列表三种协议选择。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 34 项通过：`AppStateLogicTest` 9、`FormattingTest` 11、`AutoSyncPolicyTest` 2、`JwcSessionTest` 3、`JwcLoginUrlTest` 3、`UpdateLogicTest` 6；0 失败、0 错误 |
+| `:app:lintDebug` | 0 个错误、17 个警告 |
+| `:app:assembleRelease` | 成功；release APK 30,894,956 字节，SHA-256 `b08bd811a08541242e3fe95c9305904ab030ab6f66fdec5342b5a827a55e0353` |
+| APK 签名与版本 | `apksigner verify` 通过（v2 方案），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`aapt2 dump badging` 确认 `versionCode=10204`、`versionName=1.0.2.4` |
+| 正式版启动走查（Android 17，1080×2400） | 安装 `dist/TodayCourse-1.0.2.4.apk` 成功；启动后正常进入课表页，进入“设置 → 关于”确认显示“当前版本 1.0.2.4”与“版本 1.0.2.4 · 支持 Android 11 至最新版本” |
+| 公网 DNS 登录页复测（Android 17，正式版 APK） | 模拟器以 `223.5.5.5,119.29.29.29` 解析 DNS，点击“从教务同步”后 WebView 通过 HTTPS 页面校验并显示学校统一身份认证“短信登录”表单 |
+| 校园 DNS 登录页复测（Android 17，正式版 APK） | 模拟器以 `10.88.87.88,10.88.87.89` 解析 DNS，应用自动选中学校 HTTP 登录入口，点击“从教务同步”后 WebView 正常显示校内“柳州职业技术学院 / 欢迎登录”表单，不再出现 `ERR_CONNECTION_REFUSED` |
+
+> 未验证项：本轮未使用真实学号提交登录表单，登录成功后的 Cookie 会话确认、课表/考试/成绩同步仍需在真机与校园网环境确认；应用内更新完整下载与安装流程也仍以代码审查与真机确认补足。
+
 ## 当前发布验证（1.0.2.3：正式版，更新弹窗新增 Miuix 后台下载，已发布）
 
 - 验证日期：2026-12-22

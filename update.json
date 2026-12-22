@@ -1,17 +1,15 @@
 {
-  "versionCode": 10203,
-  "versionName": "1.0.2.3",
+  "versionCode": 10204,
+  "versionName": "1.0.2.4",
   "apkUrls": [
-    "https://gitee.com/starrycore/today-course/releases/download/v1.0.2.3/TodayCourse-1.0.2.3.apk",
-    "https://github.com/shmilycore/TodayCourse/releases/download/v1.0.2.3/TodayCourse-1.0.2.3.apk"
+    "https://gitee.com/starrycore/today-course/releases/download/v1.0.2.4/TodayCourse-1.0.2.4.apk",
+    "https://github.com/shmilycore/TodayCourse/releases/download/v1.0.2.4/TodayCourse-1.0.2.4.apk"
   ],
-  "sha256": "abc666756b183d465fe6d5a007411f8e186da5070dde628d7c64615e734c4160",
+  "sha256": "b08bd811a08541242e3fe95c9305904ab030ab6f66fdec5342b5a827a55e0353",
   "size": 30894956,
   "changelog": [
-    "更新弹窗新增“后台下载”：发现新版本页面和下载中页面均提供 Miuix 后台下载入口，下载转到系统 DownloadManager 后台继续，弹窗可关闭，关于页同步显示“正在后台下载”进度并可点击“查看”回到下载弹窗。",
-    "后台下载完成并通过校验后提示“准备安装更新”，不会从后台直接拉起系统安装器；下载任务、来源信息与后台标记保存在本地，应用进程被回收后重新打开可恢复任务并继续校验。",
-    "下载中弹窗支持取消下载、收起或通过返回/点击外部转入后台下载。",
-    "版本号提升为 1.0.2.3，版本代码 10203。"
+    "修复校园网下教务登录页无法打开（ERR_CONNECTION_REFUSED）的问题：登录前解析 authserver.lzzy.net，校园网返回校内私有地址时自动使用学校内网提供的 HTTP 登录入口，校外公网地址继续使用 HTTPS 并通过页面校验。",
+    "版本号提升为 1.0.2.4，版本代码 10204。"
   ],
   "publishedAt": "2026-12-22"
 }
