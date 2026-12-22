@@ -1,5 +1,29 @@
 # 构建与验证记录
 
+## 当前发布验证（1.0.2.3：正式版，更新弹窗新增 Miuix 后台下载，已发布）
+
+- 验证日期：2026-12-22
+- 版本：TodayCourse `1.0.2.3`（版本代码 `10203`；上一正式版本为 `1.0.2.2` / `10202`；`1.0.2.3.Beta` 为未发布的本地开发版本）
+- 状态：已推送并同步发布到 GitHub（`shmilycore/TodayCourse`）与 Gitee（`starrycore/today-course`）
+- 当前工作区 release APK：`app/build/outputs/apk/release/app-release.apk`（本地副本 `dist/TodayCourse-1.0.2.3.apk`；附件已上传到两侧 Release）
+- 文件大小：30,894,956 字节
+- SHA-256：`abc666756b183d465fe6d5a007411f8e186da5070dde628d7c64615e734c4160`
+- 版本配置：`app/build.gradle.kts` 的 `versionCode = 10203`、`versionName = "1.0.2.3"`。
+- 本轮内容：更新弹窗的发现新版本页和下载中页新增 Miuix“后台下载”入口；下载由系统 `DownloadManager` 在后台继续，弹窗可关闭，关于页显示“正在后台下载”进度并可点击“查看”回到进度弹窗；下载任务、来源与后台标记写入本地记录，应用进程被回收后重新打开可恢复任务并继续校验；后台下载完成并通过校验后提示“准备安装更新”。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 31 项通过：`AppStateLogicTest` 9、`FormattingTest` 11、`AutoSyncPolicyTest` 2、`JwcSessionTest` 3、`UpdateLogicTest` 6；0 失败、0 错误 |
+| `:app:lintDebug` | 0 个错误、17 个警告 |
+| `:app:assembleRelease` | 成功；release APK 30,894,956 字节，SHA-256 `abc666756b183d465fe6d5a007411f8e186da5070dde628d7c64615e734c4160` |
+| APK 签名与版本 | `apksigner verify` 通过（v2 方案），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`aapt2 dump badging` 确认 `versionCode=10203`、`versionName=1.0.2.3` |
+| 正式版启动走查（Android 17，1080×2400） | 安装 `dist/TodayCourse-1.0.2.3.apk` 成功；启动后正常进入课表页，进入“设置 → 关于”确认显示“当前版本 1.0.2.3”与“版本 1.0.2.3 · 支持 Android 11 至最新版本” |
+| 模拟器走查（Android 17，1080×2400） | 使用同代码临时构建的 10201 release 测试包触发线上 `1.0.2.2` 更新弹窗：确认发现新版本页显示 Miuix“后台下载”按钮与说明；点击后弹窗关闭，关于页显示“正在后台下载 0%”与“查看”；点击“查看”显示“正在后台下载”进度弹窗及“取消下载 / 收起”按钮；点击“下载并安装”后下载中弹窗显示“取消下载 / 后台下载”，点击“后台下载”后弹窗关闭并回到后台状态；执行 `am force-stop` 后重新打开应用，关于页恢复显示“正在后台下载 6%”，随后进度继续增长到 16% |
+
+> 未验证项：模拟器 `DownloadManager` 调度与远端 30 MB 更新包下载较慢，本轮未等到完整下载完成后的“准备安装更新”提示与系统安装器分支；该分支由代码审查覆盖，需在真机或实际网络环境确认。
+
 ## 当前发布验证（1.0.2.2：正式版，教务登录改为 WebView，修复校外网络无法登录，已发布）
 
 - 验证日期：2026-12-22

@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.todaycourse.app.BuildConfig
@@ -56,7 +57,8 @@ fun UpdateDialogHost(
     val busy = state.phase == UpdatePhase.Downloading || state.phase == UpdatePhase.Verifying
 
     val title = when (state.phase) {
-        UpdatePhase.Downloading, UpdatePhase.Verifying -> "正在下载更新"
+        UpdatePhase.Downloading -> if (state.background) "正在后台下载" else "正在下载更新"
+        UpdatePhase.Verifying -> if (state.background) "正在后台校验" else "正在校验更新"
         UpdatePhase.NeedsPermission -> "需要安装权限"
         UpdatePhase.Failed -> "更新未完成"
         UpdatePhase.ReadyToInstall -> "准备安装更新"
@@ -68,9 +70,15 @@ fun UpdateDialogHost(
         title = title,
         summary = null,
         onDismissRequest = {
-            if (!busy) {
-                haptics.tap()
-                controller.dismissUpdatePrompt()
+            when {
+                state.phase == UpdatePhase.Downloading || state.phase == UpdatePhase.Verifying -> {
+                    haptics.tap()
+                    controller.moveUpdateDownloadToBackground()
+                }
+                !busy -> {
+                    haptics.tap()
+                    controller.dismissUpdatePrompt()
+                }
             }
         },
     ) {
@@ -78,15 +86,28 @@ fun UpdateDialogHost(
             when (state.phase) {
                 UpdatePhase.Downloading -> {
                     val progress = state.progress
+                    val percent = progress?.let { (it * 100f).toInt().coerceIn(0, 100) }
                     Text(
-                        text = if (progress != null) {
-                            "正在下载 ${(progress * 100f).toInt().coerceIn(0, 100)}%"
-                        } else {
-                            "正在下载…"
+                        text = when {
+                            state.background && percent != null -> "正在后台下载 $percent%"
+                            state.background -> "正在后台下载…"
+                            percent != null -> "正在下载 $percent%"
+                            else -> "正在下载…"
                         },
                         color = colors.inkSoft,
                         fontSize = 14.sp,
                         lineHeight = 21.sp,
+                    )
+                    Text(
+                        text = if (state.background) {
+                            "下载在后台进行中，完成后会提示安装。"
+                        } else {
+                            "可转到后台继续下载，完成后会提示安装。"
+                        },
+                        modifier = Modifier.padding(top = 4.dp),
+                        color = colors.inkMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
                     )
                     LinearProgressIndicator(
                         progress = progress,
@@ -98,14 +119,24 @@ fun UpdateDialogHost(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 14.dp),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         DialogActionButton(
                             text = "取消下载",
                             primary = false,
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 haptics.tap()
                                 controller.cancelUpdateDownload()
+                            },
+                        )
+                        DialogActionButton(
+                            text = if (state.background) "收起" else "后台下载",
+                            primary = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                haptics.tap()
+                                controller.moveUpdateDownloadToBackground()
                             },
                         )
                     }
@@ -113,7 +144,7 @@ fun UpdateDialogHost(
 
                 UpdatePhase.Verifying -> {
                     Text(
-                        text = "正在校验安装包…",
+                        text = if (state.background) "正在后台校验安装包…" else "正在校验安装包…",
                         color = colors.inkSoft,
                         fontSize = 14.sp,
                         lineHeight = 21.sp,
@@ -169,7 +200,11 @@ fun UpdateDialogHost(
 
                 UpdatePhase.ReadyToInstall -> {
                     Text(
-                        text = "更新包已下载并通过校验，可以继续安装。",
+                        text = if (state.background) {
+                            "更新包已在后台下载并通过校验，可以继续安装。"
+                        } else {
+                            "更新包已下载并通过校验，可以继续安装。"
+                        },
                         color = colors.inkSoft,
                         fontSize = 14.sp,
                         lineHeight = 21.sp,
@@ -262,6 +297,27 @@ fun UpdateDialogHost(
                             },
                         )
                     }
+                    DialogActionButton(
+                        text = "后台下载",
+                        primary = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        onClick = {
+                            haptics.tap()
+                            controller.startUpdateDownloadInBackground()
+                        },
+                    )
+                    Text(
+                        text = "后台下载会关闭弹窗，完成后提示安装。",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        color = colors.inkMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
         }

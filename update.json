@@ -1,18 +1,17 @@
 {
-  "versionCode": 10202,
-  "versionName": "1.0.2.2",
+  "versionCode": 10203,
+  "versionName": "1.0.2.3",
   "apkUrls": [
-    "https://gitee.com/starrycore/today-course/releases/download/v1.0.2.2/TodayCourse-1.0.2.2.apk",
-    "https://github.com/shmilycore/TodayCourse/releases/download/v1.0.2.2/TodayCourse-1.0.2.2.apk"
+    "https://gitee.com/starrycore/today-course/releases/download/v1.0.2.3/TodayCourse-1.0.2.3.apk",
+    "https://github.com/shmilycore/TodayCourse/releases/download/v1.0.2.3/TodayCourse-1.0.2.3.apk"
   ],
-  "sha256": "b3dceda7637e05f12ac3780b61476bc0267877efdc3c35774dd8a69f5931f514",
-  "size": 30878568,
+  "sha256": "abc666756b183d465fe6d5a007411f8e186da5070dde628d7c64615e734c4160",
+  "size": 30894956,
   "changelog": [
-    "修复非校园网下无法登录教务的问题：学校统一身份认证入口在校外网络会返回 412 并下发 ~mantis/shmat.js 页面校验脚本；教务登录页改为应用内 WebView 加载，自动执行页面脚本完成校验并将 Cookie 写入 WebView 会话，登录页也能正常显示验证码与错误提示。",
-    "教务同步改为复用 WebView 登录得到的 Cookie 会话：登录成功后仅在本机加密保存教务会话，课表、考试与成绩继续由 OkHttp 直接读取；自动同步与立即同步使用已保存会话，会话过期或失效时提示重新登录并清理失效会话。",
-    "不再要求保存学号和密码；旧版已保存的登录信息仍可在校园网环境兼容使用，重新通过网页登录后会自动清除旧密码。",
-    "设置页“登录状态”“自动同步课表”与“数据与隐私”文案改为教务登录会话说明。",
-    "版本号提升为 1.0.2.2，版本代码 10202。"
+    "更新弹窗新增“后台下载”：发现新版本页面和下载中页面均提供 Miuix 后台下载入口，下载转到系统 DownloadManager 后台继续，弹窗可关闭，关于页同步显示“正在后台下载”进度并可点击“查看”回到下载弹窗。",
+    "后台下载完成并通过校验后提示“准备安装更新”，不会从后台直接拉起系统安装器；下载任务、来源信息与后台标记保存在本地，应用进程被回收后重新打开可恢复任务并继续校验。",
+    "下载中弹窗支持取消下载、收起或通过返回/点击外部转入后台下载。",
+    "版本号提升为 1.0.2.3，版本代码 10203。"
   ],
   "publishedAt": "2026-12-22"
 }

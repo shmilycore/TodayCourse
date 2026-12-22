@@ -83,7 +83,91 @@ data class UpdateUiState(
     val progress: Float? = null,
     val message: String? = null,
     val promptVisible: Boolean = false,
+    val background: Boolean = false,
 )
+
+/** Persisted DownloadManager task so a background update survives process death. */
+data class UpdateDownloadRecord(
+    val downloadId: Long,
+    val info: UpdateInfo,
+    val background: Boolean,
+)
+
+object UpdateDownloadRecordCodec {
+    fun encode(record: UpdateDownloadRecord): String {
+        val info = record.info
+        val root = JSONObject()
+        root.put("downloadId", record.downloadId)
+        root.put("background", record.background)
+        root.put("versionCode", info.versionCode)
+        root.put("versionName", info.versionName)
+        root.put("apkUrls", JSONArray().apply { info.apkUrls.forEach { put(it) } })
+        root.put("sha256", info.sha256 ?: "")
+        root.put("size", info.size ?: 0L)
+        root.put("changelog", JSONArray().apply { info.changelog.forEach { put(it) } })
+        root.put("publishedAt", info.publishedAt)
+        return root.toString()
+    }
+
+    fun decode(text: String): UpdateDownloadRecord? {
+        return try {
+            val root = JSONObject(text)
+            val downloadId = root.optLong("downloadId", 0L)
+            val versionCode = root.optInt("versionCode", 0)
+            val versionName = root.optString("versionName").trim()
+            if (downloadId <= 0L || versionCode <= 0 || versionName.isEmpty()) return null
+            val urls = ArrayList<String>()
+            root.optJSONArray("apkUrls")?.let { array ->
+                for (i in 0 until array.length()) {
+                    val url = array.optString(i).trim()
+                    if (url.startsWith("https://")) urls.add(url)
+                }
+            }
+            if (urls.isEmpty()) return null
+            val info = UpdateInfo(
+                versionCode = versionCode,
+                versionName = versionName,
+                apkUrls = urls,
+                sha256 = root.optString("sha256").trim().lowercase().takeIf { it.isNotEmpty() },
+                size = root.optLong("size", 0L).takeIf { it > 0L },
+                changelog = UpdateManifestParser.parseManifestChangelog(root.opt("changelog")),
+                publishedAt = root.optString("publishedAt").trim(),
+            )
+            UpdateDownloadRecord(
+                downloadId = downloadId,
+                info = info,
+                background = root.optBoolean("background", false),
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+
+class UpdateDownloadStore(private val file: File) {
+    fun load(): UpdateDownloadRecord? =
+        if (file.exists()) runCatching { UpdateDownloadRecordCodec.decode(file.readText()) }.getOrNull() else null
+
+    fun save(record: UpdateDownloadRecord) {
+        runCatching {
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(UpdateDownloadRecordCodec.encode(record))
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                if (!tmp.renameTo(file)) {
+                    file.writeText(UpdateDownloadRecordCodec.encode(record))
+                    tmp.delete()
+                }
+            }
+        }
+    }
+
+    fun clear() {
+        runCatching { file.delete() }
+        runCatching { File(file.parentFile, "${file.name}.tmp").delete() }
+    }
+}
 
 object UpdateVersion {
     // 1.0.0.4 -> 10004, 1.0.1.0 -> 10100. Keep this aligned with app/build.gradle.kts versionCode.
@@ -202,7 +286,9 @@ object UpdateManifestParser {
         }
     }
 
-    private fun parseChangelog(value: Any?): List<String> = when (value) {
+    private fun parseChangelog(value: Any?): List<String> = parseManifestChangelog(value)
+
+    internal fun parseManifestChangelog(value: Any?): List<String> = when (value) {
         is JSONArray -> (0 until value.length()).mapNotNull { index ->
             value.optString(index).trim().takeIf { it.isNotEmpty() }
         }
@@ -254,6 +340,20 @@ class UpdateClient(
     }
 }
 
+data class DownloadSnapshot(
+    val status: Int,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val reason: Int,
+) {
+    fun progress(fallbackTotal: Long?): Float? {
+        val expected = totalBytes.takeIf { it > 0L } ?: fallbackTotal
+        return expected?.takeIf { it > 0L }?.let {
+            (downloadedBytes.toFloat() / it.toFloat()).coerceIn(0f, 1f)
+        }
+    }
+}
+
 class UpdateDownloader(private val context: Context) {
     private val manager: android.app.DownloadManager? =
         context.getSystemService(android.app.DownloadManager::class.java)
@@ -285,13 +385,37 @@ class UpdateDownloader(private val context: Context) {
         return dm.enqueue(request)
     }
 
+    fun snapshot(id: Long): DownloadSnapshot? {
+        val dm = manager ?: return null
+        dm.query(android.app.DownloadManager.Query().setFilterById(id))?.use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            val status = cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+            val downloaded = cursor.getLong(
+                cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            )
+            val total = cursor.getLong(
+                cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            )
+            var reason = -1
+            val reasonIndex = cursor.getColumnIndex(android.app.DownloadManager.COLUMN_REASON)
+            if (reasonIndex >= 0) reason = cursor.getInt(reasonIndex)
+            return DownloadSnapshot(status, downloaded, total, reason)
+        }
+        return null
+    }
+
+    fun failureMessage(reason: Int): String = when (reason) {
+        android.app.DownloadManager.ERROR_INSUFFICIENT_SPACE -> "存储空间不足"
+        android.app.DownloadManager.ERROR_DEVICE_NOT_FOUND -> "存储设备不可用"
+        else -> "下载失败"
+    }
+
     suspend fun await(
         id: Long,
         file: File,
         fallbackTotal: Long?,
         onProgress: (Float?) -> Unit,
     ): File {
-        val dm = manager ?: throw IOException("系统下载服务不可用")
         val startedAt = System.currentTimeMillis()
         while (true) {
             delay(350)
@@ -300,49 +424,17 @@ class UpdateDownloader(private val context: Context) {
                 throw IOException("下载超时，请稍后重试。")
             }
 
-            var status = -1
-            var reason = -1
-            var downloaded = 0L
-            var total = -1L
-            dm.query(android.app.DownloadManager.Query().setFilterById(id))?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    status = cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
-                    downloaded = cursor.getLong(
-                        cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                    )
-                    total = cursor.getLong(
-                        cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                    )
-                    if (status == android.app.DownloadManager.STATUS_FAILED) {
-                        val reasonIndex = cursor.getColumnIndex(android.app.DownloadManager.COLUMN_REASON)
-                        if (reasonIndex >= 0) reason = cursor.getInt(reasonIndex)
-                    }
-                }
-            }
-
-            when (status) {
+            val snapshot = snapshot(id) ?: throw IOException("下载任务不存在")
+            when (snapshot.status) {
                 android.app.DownloadManager.STATUS_SUCCESSFUL -> {
                     if (!file.exists()) throw IOException("下载文件不存在")
                     onProgress(1f)
                     return file
                 }
                 android.app.DownloadManager.STATUS_FAILED -> {
-                    val message = when (reason) {
-                        android.app.DownloadManager.ERROR_INSUFFICIENT_SPACE -> "存储空间不足"
-                        android.app.DownloadManager.ERROR_DEVICE_NOT_FOUND -> "存储设备不可用"
-                        else -> "下载失败"
-                    }
-                    throw IOException(message)
+                    throw IOException(failureMessage(snapshot.reason))
                 }
-                -1 -> throw IOException("下载任务不存在")
-                else -> {
-                    val expected = total.takeIf { it > 0L } ?: fallbackTotal
-                    if (expected != null && expected > 0L) {
-                        onProgress((downloaded.toFloat() / expected.toFloat()).coerceIn(0f, 1f))
-                    } else {
-                        onProgress(null)
-                    }
-                }
+                else -> onProgress(snapshot.progress(fallbackTotal))
             }
         }
     }

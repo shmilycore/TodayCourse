@@ -44,8 +44,8 @@ android {
         applicationId = "com.todaycourse.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = 10202
-        versionName = "1.0.2.2"
+        versionCode = 10203
+        versionName = "1.0.2.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")

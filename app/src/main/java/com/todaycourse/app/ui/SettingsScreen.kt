@@ -1250,9 +1250,7 @@ private fun UpdateCard(controller: AppController) {
     val state = controller.updateState
     val appState = controller.state
     val info = state.info
-    val busy = state.phase == UpdatePhase.Checking ||
-        state.phase == UpdatePhase.Downloading ||
-        state.phase == UpdatePhase.Verifying
+    val checking = state.phase == UpdatePhase.Checking
 
     SoftCard(modifier = Modifier.fillMaxWidth(), insidePadding = 16) {
         SettingSwitchRow(
@@ -1285,8 +1283,7 @@ private fun UpdateCard(controller: AppController) {
             Spacer(modifier = Modifier.width(8.dp))
             val actionLabel = when (state.phase) {
                 UpdatePhase.Checking -> "检查中"
-                UpdatePhase.Downloading -> "下载中"
-                UpdatePhase.Verifying -> "校验中"
+                UpdatePhase.Downloading, UpdatePhase.Verifying -> "查看"
                 UpdatePhase.Available -> "查看"
                 UpdatePhase.ReadyToInstall -> "安装"
                 UpdatePhase.NeedsPermission -> "去授权"
@@ -1298,6 +1295,7 @@ private fun UpdateCard(controller: AppController) {
                 onClick = {
                     haptics.tap()
                     when (state.phase) {
+                        UpdatePhase.Downloading, UpdatePhase.Verifying -> controller.showUpdatePrompt()
                         UpdatePhase.Available -> controller.showUpdatePrompt()
                         UpdatePhase.ReadyToInstall -> controller.installDownloadedUpdate()
                         UpdatePhase.NeedsPermission -> controller.openInstallPermission()
@@ -1309,7 +1307,7 @@ private fun UpdateCard(controller: AppController) {
                         else -> controller.checkForUpdate(manual = true)
                     }
                 },
-                enabled = !busy,
+                enabled = !checking,
                 minWidth = 64.dp,
                 minHeight = 36.dp,
                 cornerRadius = 10.dp,
@@ -1357,13 +1355,14 @@ private fun updateStatusText(controller: AppController): String {
         UpdatePhase.Available -> update.info?.let { "发现新版本 ${it.versionName}" } ?: "发现新版本"
         UpdatePhase.Downloading -> {
             val progress = update.progress
+            val prefix = if (update.background) "正在后台下载" else "正在下载"
             if (progress != null) {
-                "正在下载 ${(progress * 100f).toInt().coerceIn(0, 100)}%"
+                "$prefix ${(progress * 100f).toInt().coerceIn(0, 100)}%"
             } else {
-                "正在下载…"
+                "$prefix…"
             }
         }
-        UpdatePhase.Verifying -> "正在校验安装包…"
+        UpdatePhase.Verifying -> if (update.background) "正在后台校验安装包…" else "正在校验安装包…"
         UpdatePhase.NeedsPermission -> "需要允许安装未知来源应用"
         UpdatePhase.ReadyToInstall -> "更新包已下载，可继续安装"
         UpdatePhase.Failed -> update.message ?: "更新失败，请稍后重试。"

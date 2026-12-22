@@ -43,6 +43,8 @@ class UpdateLogicTest {
         assertEquals(10201, UpdateVersion.versionCodeFromTag("v1.0.2.1.Beta"))
         assertEquals(10202, UpdateVersion.versionCodeFromTag("v1.0.2.2"))
         assertEquals(10202, UpdateVersion.versionCodeFromTag("v1.0.2.2.Beta"))
+        assertEquals(10203, UpdateVersion.versionCodeFromTag("v1.0.2.3"))
+        assertEquals(10203, UpdateVersion.versionCodeFromTag("1.0.2.3.Beta"))
         assertEquals(null, UpdateVersion.versionCodeFromTag("latest"))
         assertEquals(null, UpdateVersion.versionCodeFromTag("v1.0"))
     }
@@ -67,5 +69,16 @@ class UpdateLogicTest {
         )
         assertTrue(UpdateConfig.ManifestUrls.first().startsWith("https://gitee.com/starrycore/today-course/raw/"))
         assertTrue(UpdateConfig.ManifestUrls.all { it.startsWith("https://") && it.endsWith("/update.json") })
+    }
+
+    @Test
+    fun downloadSnapshotComputesProgressWithManifestFallback() {
+        val snapshot = DownloadSnapshot(status = 2, downloadedBytes = 50L, totalBytes = 200L, reason = -1)
+        assertEquals(0.25f, snapshot.progress(null) ?: -1f, 0.0001f)
+        val unknownTotal = DownloadSnapshot(status = 2, downloadedBytes = 50L, totalBytes = -1L, reason = -1)
+        assertEquals(0.5f, unknownTotal.progress(100L) ?: -1f, 0.0001f)
+        assertEquals(null, unknownTotal.progress(null))
+        val oversized = DownloadSnapshot(status = 2, downloadedBytes = 300L, totalBytes = 200L, reason = -1)
+        assertEquals(1f, oversized.progress(null) ?: -1f, 0.0001f)
     }
 }

@@ -54,6 +54,7 @@ class AppController(context: Context) {
     private val updateClient = UpdateClient()
     private val updateDownloader = UpdateDownloader(appContext)
     private val updateInstaller = UpdateInstaller(appContext)
+    private val updateDownloadStore = UpdateDownloadStore(File(appContext.filesDir, "todaycourse-update.json"))
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var updateDownloadJob: Job? = null
@@ -121,6 +122,10 @@ class AppController(context: Context) {
 
     fun consumeManualUpdateNotice() {
         manualUpdateNotice = null
+    }
+
+    init {
+        restoreUpdateDownload()
     }
 
     private fun persist(next: AppState) {
@@ -318,12 +323,67 @@ class AppController(context: Context) {
         if (updateState.info != null) updateState = updateState.copy(promptVisible = true)
     }
 
+    private fun restoreUpdateDownload() {
+        val record = updateDownloadStore.load() ?: return
+        val info = record.info
+        val file = updateDownloader.fileFor(info.versionName)
+        val snapshot = updateDownloader.snapshot(record.downloadId)
+        if (snapshot == null) {
+            updateDownloadStore.clear()
+            runCatching { file.delete() }
+            return
+        }
+        if (snapshot.status == android.app.DownloadManager.STATUS_FAILED) {
+            updateDownloadStore.clear()
+            runCatching { file.delete() }
+            updateState = UpdateUiState(
+                phase = UpdatePhase.Failed,
+                info = info,
+                message = updateDownloader.failureMessage(snapshot.reason),
+                promptVisible = true,
+            )
+            return
+        }
+        val completed = snapshot.status == android.app.DownloadManager.STATUS_SUCCESSFUL
+        updateDownloadId = record.downloadId
+        updateState = UpdateUiState(
+            phase = if (completed) UpdatePhase.Verifying else UpdatePhase.Downloading,
+            info = info,
+            progress = if (completed) 1f else snapshot.progress(info.size),
+            promptVisible = !record.background,
+            background = record.background,
+        )
+        launchDownloadJob(info, file, existingId = record.downloadId, autoInstallOnSuccess = false)
+    }
+
     fun dismissUpdatePrompt() {
-        if (isUpdateBusy()) return
-        updateState = updateState.copy(promptVisible = false)
+        when (updateState.phase) {
+            UpdatePhase.Downloading, UpdatePhase.Verifying -> moveUpdateDownloadToBackground()
+            else -> if (!isUpdateBusy()) updateState = updateState.copy(promptVisible = false)
+        }
     }
 
     fun startUpdateDownload() {
+        beginUpdateDownload(background = false)
+    }
+
+    /** Starts the DownloadManager task without keeping the update dialog on screen. */
+    fun startUpdateDownloadInBackground() {
+        beginUpdateDownload(background = true)
+    }
+
+    /** Hides the update dialog while the DownloadManager task (and verification) keeps running. */
+    fun moveUpdateDownloadToBackground() {
+        val info = updateState.info ?: return
+        val phase = updateState.phase
+        if (phase != UpdatePhase.Downloading && phase != UpdatePhase.Verifying) return
+        updateState = updateState.copy(promptVisible = false, background = true)
+        updateDownloadId?.let { id ->
+            updateDownloadStore.save(UpdateDownloadRecord(id, info, background = true))
+        }
+    }
+
+    private fun beginUpdateDownload(background: Boolean) {
         val info = updateState.info ?: return
         if (isUpdateBusy()) return
 
@@ -331,20 +391,39 @@ class AppController(context: Context) {
         updateDownloadId?.let { updateDownloader.cancel(it) }
         updateDownloadId = null
         pendingUpdateFile = null
+        updateDownloadStore.clear()
         updateDownloader.cleanup()
         updateState = UpdateUiState(
             phase = UpdatePhase.Downloading,
             info = info,
             progress = 0f,
-            promptVisible = true,
+            promptVisible = !background,
+            background = background,
         )
 
         val file = updateDownloader.fileFor(info.versionName)
+        launchDownloadJob(info, file, existingId = null, autoInstallOnSuccess = !background)
+    }
+
+    private fun launchDownloadJob(
+        info: UpdateInfo,
+        file: File,
+        existingId: Long?,
+        autoInstallOnSuccess: Boolean,
+    ) {
         updateDownloadJob = appScope.launch {
+            var pendingId = existingId
             for (url in info.apkUrls) {
-                var activeId: Long? = null
+                var activeId: Long? = pendingId
                 try {
-                    val id = updateDownloader.enqueue(url, file)
+                    val id = pendingId ?: updateDownloader.enqueue(url, file).also { newId ->
+                        activeId = newId
+                        updateDownloadId = newId
+                        updateDownloadStore.save(
+                            UpdateDownloadRecord(newId, info, background = updateState.background)
+                        )
+                    }
+                    pendingId = null
                     activeId = id
                     updateDownloadId = id
                     updateDownloader.await(id, file, info.size) { progress ->
@@ -352,12 +431,14 @@ class AppController(context: Context) {
                             updateState = updateState.copy(progress = progress)
                         }
                     }
-                    updateDownloadId = null
                     updateState = updateState.copy(phase = UpdatePhase.Verifying, progress = 1f)
 
                     val verifyError = withContext(Dispatchers.IO) {
                         updateInstaller.verifyArchive(file, info, BuildConfig.VERSION_CODE)
                     }
+                    val stayInBackground = updateState.background
+                    updateDownloadId = null
+                    updateDownloadStore.clear()
                     if (verifyError != null) {
                         runCatching { file.delete() }
                         pendingUpdateFile = null
@@ -370,7 +451,16 @@ class AppController(context: Context) {
                         return@launch
                     }
                     pendingUpdateFile = file
-                    installDownloadedUpdate()
+                    if (autoInstallOnSuccess && !stayInBackground) {
+                        installDownloadedUpdate()
+                    } else {
+                        updateState = UpdateUiState(
+                            phase = UpdatePhase.ReadyToInstall,
+                            info = info,
+                            promptVisible = true,
+                            background = stayInBackground,
+                        )
+                    }
                     return@launch
                 } catch (e: CancellationException) {
                     activeId?.let { updateDownloader.cancel(it) }
@@ -378,9 +468,11 @@ class AppController(context: Context) {
                 } catch (_: Exception) {
                     activeId?.let { updateDownloader.cancel(it) }
                     updateDownloadId = null
+                    updateDownloadStore.clear()
                     runCatching { file.delete() }
                 }
             }
+            updateDownloadStore.clear()
             updateState = UpdateUiState(
                 phase = UpdatePhase.Failed,
                 info = info,
@@ -397,6 +489,7 @@ class AppController(context: Context) {
         updateDownloadJob?.cancel()
         updateDownloadJob = null
         id?.let { updateDownloader.cancel(it) }
+        updateDownloadStore.clear()
         runCatching { updateDownloader.fileFor(info.versionName).delete() }
         pendingUpdateFile = null
         updateState = UpdateUiState(
@@ -441,6 +534,7 @@ class AppController(context: Context) {
                 phase = UpdatePhase.ReadyToInstall,
                 message = null,
                 promptVisible = false,
+                background = false,
             )
         }
     }
@@ -541,6 +635,7 @@ class AppController(context: Context) {
         updateDownloadId?.let { updateDownloader.cancel(it) }
         updateDownloadId = null
         pendingUpdateFile = null
+        updateDownloadStore.clear()
         updateDownloader.cleanup()
         updateState = UpdateUiState()
         manualUpdateNotice = null
