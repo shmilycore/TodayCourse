@@ -9,11 +9,11 @@
 应用只实现三件事：**课表、考试、成绩**，外加登录、设置与本地数据管理。没有校园墙、好友、会员、天气、地图、小组件等无关功能，也没有云端账号、统计埋点或用户数据上传；唯一的非教务网络访问是读取公开的版本清单与更新安装包。
 
 - 包名：`com.todaycourse.app`
-- 版本：`1.0.2.0`（版本代码 `10200`）
+- 版本：`1.0.2.1`（版本代码 `10201`）
 - 支持系统：Android 11（API 30）至 Android 17（API 37）
 - 原生架构：`arm64-v8a`、`armeabi-v7a`、`x86_64`
 - 代码仓库：GitHub `shmilycore/TodayCourse`；Gitee 镜像 `starrycore/today-course`（应用更新优先从 Gitee 读取）
-- 已发布标签：`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`（`1.0.0.2.Beta` 至 `1.0.0.7.Beta` 以及 `1.0.1.4.Beta` 至 `1.0.1.14.Beta` 为未发布的本地开发版本）
+- 已发布标签：`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`、`v1.0.2.1`（`1.0.0.2.Beta` 至 `1.0.0.7.Beta`、`1.0.1.4.Beta` 至 `1.0.1.14.Beta` 以及 `1.0.2.1.Beta` 为未发布的本地开发版本）
 
 ## 功能
 
@@ -104,10 +104,10 @@ AppStateStore  SecureStore       JwcClient          NativeCore（JNI）
 
 ## 安装
 
-从 GitHub 发布页（或本地 `dist/` 目录）取得 `TodayCourse-1.0.2.0.apk`，传到 Android 手机后安装，或使用 adb：
+从 GitHub 发布页（或本地 `dist/` 目录）取得 `TodayCourse-1.0.2.1.apk`，传到 Android 手机后安装，或使用 adb：
 
 ```bash
-adb install -r dist/TodayCourse-1.0.2.0.apk
+adb install -r dist/TodayCourse-1.0.2.1.apk
 ```
 
 首次打开进入课表。到“设置 → 教务账户”或空态页的“从教务同步”，输入学号和密码即可拉取当前学期数据；应用不提供手动添加或编辑课程。
@@ -158,7 +158,7 @@ export ANDROID_HOME=/path/to/android-sdk
 
 - 调试版 APK：`app/build/outputs/apk/debug/app-debug.apk`（未签名或使用调试签名，仅用于开发）。
 - 发布版 APK：`app/build/outputs/apk/release/app-release.apk`。签名配置来自环境变量 `TODAYCOURSE_KEYSTORE_FILE`、`TODAYCOURSE_KEYSTORE_PASSWORD`、`TODAYCOURSE_KEY_ALIAS`、`TODAYCOURSE_KEY_PASSWORD`，或复制 `keystore.properties.example` 为 `keystore.properties` 后填写；两者都没有时产出未签名包。
-- 单元测试：`app/src/test` 共 22 个 JVM 测试（周次、日期、学期与触感默认值 6 个，格式与校验 9 个，自动同步策略 2 个，更新版本比较、24 小时节流与清单源顺序 5 个）。
+- 单元测试：`app/src/test` 共 27 个 JVM 测试（状态逻辑 9 个、格式与校验 11 个、自动同步策略 2 个、更新版本比较、24 小时节流与清单源顺序 5 个）。
 - 静态检查：`lintDebug` 为 0 个错误、7 个警告（5 条为 `SecureStore` 刻意使用同步 `commit()` 保证删除或保存立即落盘所触发，另 2 条为依赖新版本提示）；警告基线与上一轮一致。
 - 一键本地持续集成：`scripts/ci.sh`（与 GitHub Actions 相同的检查顺序；只跑 Rust 可加 `--rust-only`）。
 - 发布新版本时：构建并签名 release APK，分别上传到 Gitee Releases（`starrycore/today-course`）与 GitHub Releases（`shmilycore/TodayCourse`，附件名与 `dist/` 一致），然后运行 `scripts/generate-update-manifest.sh dist/TodayCourse-<versionName>.apk <versionCode> <versionName>` 生成 `update.json`（默认把 Gitee 下载地址放在 `apkUrls` 第一位；设 `GITEE_REPO=none` 可只发布 GitHub 地址），再把 `update.json` 与代码同步推送到 Gitee 的 `main`（或 `master`）分支和 GitHub `main`；应用更新检查会优先读取 Gitee。
@@ -182,24 +182,24 @@ keytool -genkeypair -v -keystore release/todaycourse-release.jks \
 | Kotlin JVM 单元测试 | 27 项通过（9 + 2 + 5 + 11） |
 | `cargo fmt --check` 与 `cargo clippy -D warnings` | 通过 |
 | `lintDebug` | 0 个错误、11 个警告 |
-| `assembleDebug` / `assembleRelease` | 均成功；release APK 为 30,862,188 字节，SHA-256 `56e23b6852d2a880e6b62c68ebbb0897f7b7e3a5df0a9e857372186179307af7` |
+| `assembleDebug` / `assembleRelease` | 均成功；release APK 为 30,862,188 字节，SHA-256 `c2b1686f3672643d9109d5816331540866b8fd138fd350cfcdee4ad6fd5862c6` |
 | APK 签名校验 | `apksigner verify` 通过（v2 方案），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407` |
 | 原生库对齐 | 三个 ABI 的 `libtodaycourse_core.so` 加载段对齐均为 `0x4000`，APK `zipalign -c -P 16 4` 通过 |
-| 清单与权限 | 包名 `com.todaycourse.app`，版本 `1.0.2.0`（版本代码 `10200`），minSdk 30，targetSdk 37，`INTERNET` + `REQUEST_INSTALL_PACKAGES`（及 AndroidX 内部权限），`FileProvider` `exported=false`、authority `com.todaycourse.app.fileprovider`，已声明 `enableOnBackInvokedCallback="true"` |
+| 清单与权限 | 包名 `com.todaycourse.app`，版本 `1.0.2.1`（版本代码 `10201`），minSdk 30，targetSdk 37，`INTERNET` + `REQUEST_INSTALL_PACKAGES`（及 AndroidX 内部权限），`FileProvider` `exported=false`、authority `com.todaycourse.app.fileprovider`，已声明 `enableOnBackInvokedCallback="true"` |
 | 代码来源 | `app/src` 与 `rust-core/src` 中无参考应用包名或代码引用；未复用参考 APK 的代码与资源 |
 
-> 上表记录 `1.0.2.0` 正式发布版本的构建结果；该版本汇总 `v1.0.1.0` 之后的全部改动，包括学习通成绩、六套课表主题、考试加入课表、课表切周与周标题重做、考试页左右滑动切换、设置页顶栏与底栏动效、以及多处稳定性修复。完整验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+> 上表记录 `1.0.2.1` 正式发布版本的构建结果；该版本在 `1.0.2.0` 基础上修复了学习通登录页在 Android 11–16 上显示异常放大的问题，已在 Android 11–17 模拟器上验证登录页与“验证码登录”子页显示正常。完整验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
 ### 已知限制与未验证项
 
-- **验证范围**：本版本已在 Android 17（API 37）模拟器上完成课表、考试、成绩、设置与关于页的主流程走查（含切周手势与箭头、考试页点击与左右滑动切换、设置二级页进出、周标题位置像素测量等）；真实学号登录教务、真机上的玻璃模糊与马达触感仍需安装后确认。
+- **验证范围**：`1.0.2.0` 在 Android 17（API 37）模拟器上完成课表、考试、成绩、设置与关于页的主流程走查（含切周手势与箭头、考试页点击与左右滑动切换、设置二级页进出、周标题位置像素测量等）；`1.0.2.1` 在 Android 11–17 模拟器上验证了学习通登录页与“验证码登录”子页显示正常（Android 11 另以 release 包复测）。真实学号登录教务与学习通、真机上的玻璃模糊与马达触感仍需安装后确认。
 - **验证码**：若教务统一身份认证页面出现验证码，应用会提示“教务本次要求验证码，请稍后再试”，目前没有内置网页视图手动验证码流程。
 - **单一教务入口**：仅适配报告中的柳州职业技术大学统一认证与正方教务接口（`authserver.lzzy.net`、`zfjw.lzzy.net`）；学校升级系统或更换域名时需要更新。
 - **明文 HTTP**：学校入口为 HTTP，应用将明文放行限制在这两个域名；在不可信网络上使用存在链路被窃听的风险，建议在校园网内登录。
 - **玻璃与模糊的版本差异**：Android 13 及以上才启用真实背景模糊；Android 11–12 使用渐变遮罩与半透明表面回退。本轮未在真机验证玻璃层在低端机上的滚动性能与像素观感。
 - **触感与动效需真机确认**：马达震动的具体强弱取决于手机马达与系统触感设置；预测性返回跟手动画仅在支持手势导航的 Android 13+ / 15+ 设备上完整呈现，Android 11–12 为普通返回；本轮未做真机手势与性能走查。
 - **课表文字自适应**：课程块会在固定块高内自动缩小字号以完整显示全部文字，极端密集的 1 节课程（长课名 + 教师 + 教室）字号会接近下限；建议安装后在 360dp 窄屏与系统大字体下确认观感。
-- **应用内更新安装流程未在真机验证**：下载进度、未知来源授权页跳转、FileProvider 调起系统安装器与签名校验失败提示只经过编译、单元测试与代码审查。`v1.0.0.0`、`v1.0.1.0` 与 `v1.0.2.0` 已同步发布到 Gitee 与 GitHub，`update.json` 已随 `v1.0.2.0` 更新；应用更新检查会依次尝试 Gitee Raw（`main` / `master`）、GitHub Raw、jsDelivr 与 GitHub Releases API，若所有源均不可达自动检查会静默失败并保留手动重试。
+- **应用内更新安装流程未在真机验证**：下载进度、未知来源授权页跳转、FileProvider 调起系统安装器与签名校验失败提示只经过编译、单元测试与代码审查。`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0` 与 `v1.0.2.1` 已同步发布到 Gitee 与 GitHub，`update.json` 已随 `v1.0.2.1` 更新；应用更新检查会依次尝试 Gitee Raw（`main` / `master`）、GitHub Raw、jsDelivr 与 GitHub Releases API，若所有源均不可达自动检查会静默失败并保留手动重试。
 - **功能范围**：按需求只含课表、考试、成绩与应用内更新；没有提醒通知、桌面小组件、导入导出或跨设备同步。
 
 ## 目录结构
@@ -225,7 +225,7 @@ TodayCourse/
 │       │   │   └── ui/          TodayCourseApp · Schedule/Exams/Grades/Settings/Login/UpdateDialog/...
 │       │   ├── jniLibs/         本地构建生成的 .so（Git 忽略）
 │       │   └── res/             主题、图标、网络安全、备份规则与 FileProvider 路径
-│       └── test/                22 个 JVM 单测
+│       └── test/                27 个 JVM 单测
 ├── rust-core/                   Rust 领域核心与 JNI（含 Cargo.lock 与单测）
 ├── scripts/
 │   ├── build-rust.sh            NDK 交叉编译脚本（API 30，16 KB 对齐）

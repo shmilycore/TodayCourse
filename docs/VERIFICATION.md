@@ -1,5 +1,26 @@
 # 构建与验证记录
 
+## 当前发布验证（1.0.2.1：正式版，修复学习通登录页在 Android 11–16 的显示异常，已发布）
+
+- 验证日期：2026-12-22
+- 版本：TodayCourse `1.0.2.1`（版本代码 `10201`；上一正式发布为 `1.0.2.0` / `10200`；`1.0.2.1.Beta` 为未发布的本地开发版本）
+- 状态：已提交、推送并同步发布到 GitHub（`shmilycore/TodayCourse`）与 Gitee（`starrycore/today-course`）
+- 当前工作区 release APK：`app/build/outputs/apk/release/app-release.apk`（本地副本 `dist/TodayCourse-1.0.2.1.apk`；`dist/` 被 Git 忽略，附件已上传到两侧 Release）
+- 文件大小：30,862,188 字节
+- SHA-256：`c2b1686f3672643d9109d5816331540866b8fd138fd350cfcdee4ad6fd5862c6`
+- 版本配置：`app/build.gradle.kts` 的 `versionCode = 10201`、`versionName = "1.0.2.1"`。
+- 本轮内容：修复学习通登录页在 Android 11–16 上因旧版 WebView 在 viewport meta 生效前执行 rem 计算脚本、按 980px 回退宽度写入过大根字号而导致的整页异常放大；现在会在页面可见、加载完成及尺寸变化时按实际布局宽度重新计算根字号并保持同步。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 27 项通过：`AppStateLogicTest` 9、`FormattingTest` 11、`AutoSyncPolicyTest` 2、`UpdateLogicTest` 5；0 失败、0 错误 |
+| `:app:lintDebug` | 0 个错误、11 个警告 |
+| `:app:assembleRelease` | 成功；release APK 30,862,188 字节，SHA-256 `c2b1686f3672643d9109d5816331540866b8fd138fd350cfcdee4ad6fd5862c6` |
+| APK 签名与版本 | `apksigner verify` 通过（v2 方案），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`aapt2 dump badging` 确认 `versionCode=10201`、`versionName=1.0.2.1` |
+| 模拟器走查（Android 11–17，1080×2400） | Android 11（WebView 83）、12（WebView 91）、13（WebView 109）、14（WebView 113）、15（WebView 124）、16（WebView 133）、17（WebView 145）学习通登录页均正常显示；Android 11 另验证“验证码登录”子页，release 包在 Android 11 复测通过 |
+
 ## 当前发布验证（1.0.2.0：正式版，汇总 v1.0.1.0 之后全部改动，已发布）
 
 - 验证日期：2026-12-22

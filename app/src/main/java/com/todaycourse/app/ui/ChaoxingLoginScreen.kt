@@ -40,6 +40,42 @@ private const val CHAOXING_LOGIN_URL =
     "https://passport2.chaoxing.com/login?refer=https%3A%2F%2Fi.chaoxing.com%2Fbase&fid=0&newversion=true"
 
 /**
+ * Chaoxing's mobile login page sizes rem from `html { font-size: 100 * clientWidth / 750 }` via
+ * ratio.js. Older WebViews run that script before applying the viewport meta tag, so it computes
+ * the font size from the 980px fallback layout width and the page stays hugely zoomed-in. Re-run
+ * the same calculation once the real layout width is known, and keep it in sync on resize.
+ */
+private const val FIX_CHAOXING_LOGIN_SCALE_JS = """
+(function () {
+  var el = document.documentElement;
+  if (!el) return;
+  var host = location.hostname || '';
+  var usesRatioScript = document.querySelector('script[src*="ratio.js"]') !== null;
+  var hasInlineFontSize = !!el.style.fontSize;
+  if (!usesRatioScript && !(host === 'passport2.chaoxing.com' && hasInlineFontSize)) return;
+  function fix() {
+    var width = el.clientWidth || window.innerWidth;
+    if (!width) return;
+    var next = (100 * width / 750).toFixed(3) + 'px';
+    if (el.style.fontSize !== next) el.style.fontSize = next;
+  }
+  fix();
+  setTimeout(fix, 60);
+  setTimeout(fix, 300);
+  if (!window.__todayCourseRatioBound) {
+    window.__todayCourseRatioBound = true;
+    window.addEventListener('resize', fix);
+    window.addEventListener('orientationchange', fix);
+    window.addEventListener('load', fix);
+    if (window.ResizeObserver) {
+      window.__todayCourseRatioObserver = new ResizeObserver(fix);
+      window.__todayCourseRatioObserver.observe(el);
+    }
+  }
+})();
+"""
+
+/**
  * Local-only Chaoxing login sheet. The WebView talks directly to chaoxing.com; after login the
  * session cookies are collected and handed back to the controller for encrypted on-device storage.
  */
@@ -171,8 +207,13 @@ fun ChaoxingLoginScreen(
                             loading = true
                         }
 
+                        override fun onPageCommitVisible(view: WebView?, url: String?) {
+                            view?.evaluateJavascript(FIX_CHAOXING_LOGIN_SCALE_JS, null)
+                        }
+
                         override fun onPageFinished(view: WebView?, url: String?) {
                             loading = false
+                            view?.evaluateJavascript(FIX_CHAOXING_LOGIN_SCALE_JS, null)
                             val manager = CookieManager.getInstance()
                             val cookie = captureCookies(manager)
                             hasSession = hasChaoxingSession(cookie)
