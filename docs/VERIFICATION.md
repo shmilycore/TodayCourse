@@ -1,11 +1,11 @@
 # 构建与验证记录
 
-## 当前构建验证（1.0.2.2：教务登录改为 WebView，修复校外网络无法登录）
+## 当前发布验证（1.0.2.2：正式版，教务登录改为 WebView，修复校外网络无法登录，已发布）
 
 - 验证日期：2026-12-22
 - 版本：TodayCourse `1.0.2.2`（版本代码 `10202`；上一正式版本为 `1.0.2.1` / `10201`）
-- 状态：本地构建验证完成，尚未推送或发布到 GitHub / Gitee
-- 当前工作区 release APK：`app/build/outputs/apk/release/app-release.apk`（本地副本 `dist/TodayCourse-1.0.2.2.apk`）
+- 状态：已推送并同步发布到 GitHub（`shmilycore/TodayCourse`）与 Gitee（`starrycore/today-course`）
+- 当前工作区 release APK：`app/build/outputs/apk/release/app-release.apk`（本地副本 `dist/TodayCourse-1.0.2.2.apk`；附件已上传到两侧 Release）
 - 文件大小：30,878,568 字节
 - SHA-256：`b3dceda7637e05f12ac3780b61476bc0267877efdc3c35774dd8a69f5931f514`
 - 版本配置：`app/build.gradle.kts` 的 `versionCode = 10202`、`versionName = "1.0.2.2"`。

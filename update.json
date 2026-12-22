@@ -1,15 +1,18 @@
 {
-  "versionCode": 10201,
-  "versionName": "1.0.2.1",
+  "versionCode": 10202,
+  "versionName": "1.0.2.2",
   "apkUrls": [
-    "https://gitee.com/starrycore/today-course/releases/download/v1.0.2.1/TodayCourse-1.0.2.1.apk",
-    "https://github.com/shmilycore/TodayCourse/releases/download/v1.0.2.1/TodayCourse-1.0.2.1.apk"
+    "https://gitee.com/starrycore/today-course/releases/download/v1.0.2.2/TodayCourse-1.0.2.2.apk",
+    "https://github.com/shmilycore/TodayCourse/releases/download/v1.0.2.2/TodayCourse-1.0.2.2.apk"
   ],
-  "sha256": "c2b1686f3672643d9109d5816331540866b8fd138fd350cfcdee4ad6fd5862c6",
-  "size": 30862188,
+  "sha256": "b3dceda7637e05f12ac3780b61476bc0267877efdc3c35774dd8a69f5931f514",
+  "size": 30878568,
   "changelog": [
-    "修复学习通登录页在 Android 11–16 上显示异常放大的问题：部分旧版 WebView 会在 viewport meta 生效前执行学习通登录页的 rem 计算脚本，按 980px 回退布局宽度写入过大的根字号。现在会在页面可见、加载完成及尺寸变化时按实际布局宽度重新计算根字号，Android 11–17 均正常显示。",
-    "版本号提升为 1.0.2.1，版本代码 10201。"
+    "修复非校园网下无法登录教务的问题：学校统一身份认证入口在校外网络会返回 412 并下发 ~mantis/shmat.js 页面校验脚本；教务登录页改为应用内 WebView 加载，自动执行页面脚本完成校验并将 Cookie 写入 WebView 会话，登录页也能正常显示验证码与错误提示。",
+    "教务同步改为复用 WebView 登录得到的 Cookie 会话：登录成功后仅在本机加密保存教务会话，课表、考试与成绩继续由 OkHttp 直接读取；自动同步与立即同步使用已保存会话，会话过期或失效时提示重新登录并清理失效会话。",
+    "不再要求保存学号和密码；旧版已保存的登录信息仍可在校园网环境兼容使用，重新通过网页登录后会自动清除旧密码。",
+    "设置页“登录状态”“自动同步课表”与“数据与隐私”文案改为教务登录会话说明。",
+    "版本号提升为 1.0.2.2，版本代码 10202。"
   ],
   "publishedAt": "2026-12-22"
 }

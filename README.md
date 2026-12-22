@@ -13,7 +13,7 @@
 - 支持系统：Android 11（API 30）至 Android 17（API 37）
 - 原生架构：`arm64-v8a`、`armeabi-v7a`、`x86_64`
 - 代码仓库：GitHub `shmilycore/TodayCourse`；Gitee 镜像 `starrycore/today-course`（应用更新优先从 Gitee 读取）
-- 已发布标签：`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`、`v1.0.2.1`（`1.0.0.2.Beta` 至 `1.0.0.7.Beta`、`1.0.1.4.Beta` 至 `1.0.1.14.Beta` 以及 `1.0.2.1.Beta` 为未发布的本地开发版本）
+- 已发布标签：`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`、`v1.0.2.1`、`v1.0.2.2`（`1.0.0.2.Beta` 至 `1.0.0.7.Beta`、`1.0.1.4.Beta` 至 `1.0.1.14.Beta` 以及 `1.0.2.1.Beta` 为未发布的本地开发版本）
 
 ## 功能
 
@@ -188,7 +188,7 @@ keytool -genkeypair -v -keystore release/todaycourse-release.jks \
 | 清单与权限 | 包名 `com.todaycourse.app`，版本 `1.0.2.2`（版本代码 `10202`），minSdk 30，targetSdk 37，`INTERNET` + `REQUEST_INSTALL_PACKAGES`（及 AndroidX 内部权限），`FileProvider` `exported=false`、authority `com.todaycourse.app.fileprovider`，已声明 `enableOnBackInvokedCallback="true"` |
 | 代码来源 | `app/src` 与 `rust-core/src` 中无参考应用包名或代码引用；未复用参考 APK 的代码与资源 |
 
-> 上表记录 `1.0.2.2` 本地构建结果；该版本在 `1.0.2.1` 基础上把教务登录页改为应用内 WebView（解决校外网络 412 页面校验无法登录的问题），并用加密保存的教务会话 Cookie 执行后续同步。已在 Android 11 与 Android 17 模拟器上验证 WebView 能正常显示学校统一身份认证登录表单，release 包在 Android 17 复测通过。完整验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+> 上表记录 `1.0.2.2` 正式发布版本的构建结果；该版本在 `1.0.2.1` 基础上把教务登录页改为应用内 WebView（解决校外网络 412 页面校验无法登录的问题），并用加密保存的教务会话 Cookie 执行后续同步。已在 Android 11 与 Android 17 模拟器上验证 WebView 能正常显示学校统一身份认证登录表单，release 包在 Android 17 复测通过。完整验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
 ### 已知限制与未验证项
 
@@ -199,7 +199,7 @@ keytool -genkeypair -v -keystore release/todaycourse-release.jks \
 - **玻璃与模糊的版本差异**：Android 13 及以上才启用真实背景模糊；Android 11–12 使用渐变遮罩与半透明表面回退。本轮未在真机验证玻璃层在低端机上的滚动性能与像素观感。
 - **触感与动效需真机确认**：马达震动的具体强弱取决于手机马达与系统触感设置；预测性返回跟手动画仅在支持手势导航的 Android 13+ / 15+ 设备上完整呈现，Android 11–12 为普通返回；本轮未做真机手势与性能走查。
 - **课表文字自适应**：课程块会在固定块高内自动缩小字号以完整显示全部文字，极端密集的 1 节课程（长课名 + 教师 + 教室）字号会接近下限；建议安装后在 360dp 窄屏与系统大字体下确认观感。
-- **应用内更新安装流程未在真机验证**：下载进度、未知来源授权页跳转、FileProvider 调起系统安装器与签名校验失败提示只经过编译、单元测试与代码审查。`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0` 与 `v1.0.2.1` 已同步发布到 Gitee 与 GitHub，`update.json` 已随 `v1.0.2.1` 更新；应用更新检查会依次尝试 Gitee Raw（`main` / `master`）、GitHub Raw、jsDelivr 与 GitHub Releases API，若所有源均不可达自动检查会静默失败并保留手动重试。
+- **应用内更新安装流程未在真机验证**：下载进度、未知来源授权页跳转、FileProvider 调起系统安装器与签名校验失败提示只经过编译、单元测试与代码审查。`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`、`v1.0.2.1` 与 `v1.0.2.2` 已同步发布到 Gitee 与 GitHub，`update.json` 已随 `v1.0.2.2` 更新；应用更新检查会依次尝试 Gitee Raw（`main` / `master`）、GitHub Raw、jsDelivr 与 GitHub Releases API，若所有源均不可达自动检查会静默失败并保留手动重试。
 - **功能范围**：按需求只含课表、考试、成绩与应用内更新；没有提醒通知、桌面小组件、导入导出或跨设备同步。
 
 ## 目录结构
