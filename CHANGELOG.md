@@ -323,10 +323,24 @@
 
 ### 已知限制
 
-- 未在真机或模拟器上完成端到端运行验证；真实教务登录依赖校园网，遇到验证码时暂不支持应用内处理。
+- 仅在部分真机（Android 11、Android 12、Android 17）完成端到端运行验证；真实教务系统遇到验证码时暂不支持应用内处理。
 - 只适配报告中的两处学校域名与正方接口，学校升级后可能需要更新解析器。
 - 发布包使用本地自签开发密钥，仓库不包含签名密钥。
 
-[1.0.0.4.Beta]: ../../compare/v1.0.0.0...v1.0.0.4.Beta
-[1.0.0.2.Beta]: ../../compare/v1.0.0.0...v1.0.0.2.Beta
 [1.0.0.0]: ../../releases/tag/v1.0.0.0
+[1.0.0.2.Beta]: ../../releases/tag/v1.0.1.0
+[1.0.0.4.Beta]: ../../releases/tag/v1.0.1.0
+[1.0.0.6.Beta]: ../../releases/tag/v1.0.1.0
+[1.0.0.7.Beta]: ../../releases/tag/v1.0.1.0
+[1.0.1.0]: ../../releases/tag/v1.0.1.0
+[1.0.1.4.Beta]: ../../releases/tag/v1.0.2.0
+[1.0.1.8.Beta]: ../../releases/tag/v1.0.2.0
+[1.0.1.9.Beta]: ../../releases/tag/v1.0.2.0
+[1.0.1.10.Beta]: ../../releases/tag/v1.0.2.0
+[1.0.1.11.Beta]: ../../releases/tag/v1.0.2.0
+[1.0.1.12.Beta]: ../../releases/tag/v1.0.2.0
+[1.0.1.13.Beta]: ../../releases/tag/v1.0.2.0
+[1.0.1.14.Beta]: ../../releases/tag/v1.0.2.0
+[1.0.2.0]: ../../releases/tag/v1.0.2.0
+[1.0.2.1.Beta]: ../../releases/tag/v1.0.2.1
+[1.0.2.1]: ../../releases/tag/v1.0.2.1

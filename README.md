@@ -6,7 +6,7 @@
 
 面向柳州职业技术大学学生的本地优先课表、考试与成绩应用。用 Rust 承担领域逻辑与教务数据解析，用 Kotlin 与 Jetpack Compose 构建界面，全部外观与控件来自 [Miuix](https://github.com/compose-miuix-ui/miuix)，设计方法遵循 [unslop](https://heydamir.design/unslop)。
 
-应用只实现三件事：**课表、考试、成绩**，外加登录、设置与本地数据管理。没有校园墙、好友、会员、天气、地图、小组件等无关功能，也没有云端账号、统计埋点或用户数据上传；唯一的非教务网络访问是读取公开的版本清单与更新安装包。
+应用只实现三件事：**课表、考试、成绩**，外加登录、设置与本地数据管理。没有云端账号、统计埋点或用户数据上传；唯一的非教务网络访问是读取公开的版本清单与更新安装包。
 
 - 包名：`com.todaycourse.app`
 - 版本：`1.0.2.1`（版本代码 `10201`）
@@ -252,4 +252,6 @@ TodayCourse/
 
 - 界面组件：[Miuix](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc06`，Apache 2.0 许可证。
 - 设计方法：**unslop by @heydamir**（[Damir Sokolovsky](https://x.com/heydamir)，[heydamir.design/unslop](https://heydamir.design/unslop)），CC BY 4.0。
-- 产品范围与教务协议参考了用户提供的《逆向工程报告.md》和参考应用“今天上什么 3.0.0”所体现的功能边界；TodayCourse 的代码、界面、图标和文案均为重新编写，未复制参考应用的代码或资源。
+- 产品范围参考市面上多数课表产品。
+- 教务协议参考柳州职业技术大学的教务系统。
+- TodayCourse 的代码、界面、图标和文案均为原创编写，未复制参考应用的代码或资源。
