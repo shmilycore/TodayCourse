@@ -515,3 +515,13 @@
 [1.0.2.1.Beta]: ../../releases/tag/v1.0.2.1
 [1.0.2.1]: ../../releases/tag/v1.0.2.1
 [1.0.2.2]: ../../releases/tag/v1.0.2.2
+[1.0.2.3.Beta]: ../../releases/tag/v1.0.2.3
+[1.0.2.3]: ../../releases/tag/v1.0.2.3
+[1.0.2.4]: ../../releases/tag/v1.0.2.4
+[1.0.2.5.Beta]: ../../releases/tag/v1.0.3.0
+[1.0.2.6.Beta]: ../../releases/tag/v1.0.3.0
+[1.0.2.7.Beta]: ../../releases/tag/v1.0.3.0
+[1.0.2.8.Beta]: ../../releases/tag/v1.0.3.0
+[1.0.2.9.Beta]: ../../releases/tag/v1.0.3.0
+[1.0.2.10.Beta]: ../../releases/tag/v1.0.3.0
+[1.0.3.0]: ../../releases/tag/v1.0.3.0
