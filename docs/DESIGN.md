@@ -107,24 +107,39 @@
 - **顶部渐进模糊**：采用 Miuix `GlassTopAppBar`（`progressiveBlur = true`、`expandable = false`、`bandOverhang = 28dp`）；`rememberLayerBackdrop()` 采样页面背景，各页面 `LazyColumn` 使用 `rememberLazyListState()` 并把滚动状态传回根界面决定 `isContentScrolled`。Android 13 及以上使用 RuntimeShader 真实背景模糊，Android 11–12 自动回退渐变遮罩。
 - **关于页**：新增作者 `starry` 圆形头像、反馈 QQ `2983685817`，以及使用的编程语言与作用说明——Rust 负责周次、节次、课表快照、教务数据解析、成绩统计与 JNI；Kotlin 负责界面、状态管理、本地存储、教务同步与系统密钥库。
 
+## 全局主题与课表分组（1.0.3.0）
+
+- **主题目录**：共九套全局主题，默认主题为 `1.0.3.0` 新增的“钴蓝（Cobalt Blue）”（对应 `1.0.2.9.Beta` 开发版）。钴蓝以清亮钴蓝为主色：浅色背景 `#F3F7FF`、白色卡片、强调 `#2563EB` / 强调文字 `#245FEA`、强调浅底 `#E4EEFF`；深色背景 `#0F1420`、卡片 `#171D2B`、强调 `#6B9BFF` / 强调文字 `#90B7FF`、强调浅底 `#1A2B48`。课程块采用冷调低饱和纸感 7 色：海蓝、湖水青、鼠尾草、靛蓝、雾紫、暖砂与雾玫瑰；浅色统一使用深蓝课程文字 `#17325C`，深色统一使用浅蓝课程文字 `#EAF2FF`，并通过 `barPalette` 为每门课程单独配置与底色协调的中低饱和色条。
+- **旧状态迁移**：`ScheduleThemeCatalog.DefaultId = "cobalt"`；`AppStateCodec` 记录 `themeCatalogVersion`，旧版本已保存的默认 `sky` 在首次启动时迁移为 `cobalt`，之后用户手动选择晴空可正常保持。启动窗口背景同步改为 `#F3F7FF` / `#0F1420`。
+
+- **全局主题派生**：`Theme.kt` 的 `appColorsFrom(palette, dark)` 由当前 `SchedulePalette` 派生完整 `AppColors`：页面背景 `palette.background`、卡片 `palette.surface`、浮起面 `lerp(background, accentSoft, 0.55 / 0.60)`、按压面 `lerp(surface, accent, 0.14 / 0.18)`、正文 `palette.text`、次级 `palette.textSecondary`、弱化文字在深色直接使用 `palette.textMuted`、浅色向正文混合 32% 保证小字对比度、细线 `palette.line`、全局强调色 `palette.accentText`、`onAccent` 浅色白 / 深色为主题背景、`accentSoft`、`accentLine` 与 `todayTint`、`nowLine` 直接取自主题；危险与成功色沿用语义红绿。`TodayCourseTheme` 将这套 `AppColors` 映射到 Miuix `lightColorScheme` / `darkColorScheme`，因此所有页面背景、卡片、顶栏玻璃、悬浮底栏玻璃、按钮、弹窗、底栏半屏、开关和按压反馈都随主题切换，无固定蓝白残留，也没有新增渐变或发光。
+- **开关与按压**：`SettingSwitchRow` 显式指定主题开关色（轨道：开 `accent` / 关 `accentSoft`；滑块：开 `onAccent` / 关 `ink`，禁用态降低透明度）；主题选项新增 90ms 按压缩放与主题化底色（`pressed` / `accentSoft` / `background`）；设置模块卡片与开关行继续使用 `colors.pressed` 按压高亮，自动跟随全局主题。
+- **默认与窗口**：外观页标题为“深浅模式与全局主题”，主题分组标题为“主题配色”，说明为“九套自然配色”；默认主题为钴蓝，列表排首位，浅色窗口背景 `#F3F7FF`、深色 `#0F1420`。
+- **外观开关顺序（1.0.3.0）**：外观页顶部开关顺序调整为“在课表中显示教师和教室 → 在课表中显示考试 → 在课程块左侧显示色条 → 在课程块周围显示描边”，考试开关紧随教师/教室之后；功能与默认值均未改动。
+- **课表分组**：`Formatting.kt` 的 `TimetableSections` 定义 `AfternoonStartPeriod = 5`、`EveningStartPeriod = 10`；第 1–4 节为上午，第 5–9 节为下午（含 17:00–17:40），第 10–12 节为晚间（19:30 起）；时间轴分组的额外留白与“下午”“晚间”标签都由这两个常量驱动。
+- 文中更早的“蓝白阶梯”“蓝白世界”等段落记录当时的改版历史；当前配色以本节的全局主题派生逻辑为准。
+
 ## 课程调色板
 
-六组纸感冷暖平衡颜色，亮度接近，只靠色相区分。每组含底色、文字色与色条色；深色模式使用压暗底色与提亮文字。该调色板在 `1.0.0.4.Beta` 整体翻新，替换此前的冷调六色。
+默认“钴蓝”主题的 7 个课程色位如下。所有课程共用同一课程文字色（浅色 `#17325C`、深色 `#EAF2FF`），仅靠低饱和底色与协调色条区分课程；其余主题各自在 `Theme.kt` 中定义自己的 7 个色位。该调色板在 `1.0.3.0` 完成优化，替换此前高饱和粉彩与各自深墨色的搭配。
 
-| # | 浅色底 / 字 / 条 | 深色底 / 字 / 条 |
-| --- | --- | --- |
-| 0 海蓝 | `#E4F0FF` / `#143B6B` / `#3B82F6` | `#172840` / `#D7E6FF` / `#77A9FF` |
-| 1 薄荷 | `#DDF4EC` / `#0F4D3F` / `#1F9D7A` | `#123029` / `#CFEEE2` / `#63C7A6` |
-| 2 杏橙 | `#FFE8DA` / `#753611` / `#E2762F` | `#372318` / `#FFE0CD` / `#F0A06E` |
-| 3 玫瑰 | `#FDE3E9` / `#74283E` / `#D65A7A` | `#361D26` / `#FADBE4` / `#E88BA3` |
-| 4 稻金 | `#F6EFCF` / `#5B4A0B` / `#B8931C` | `#302A17` / `#F1E8C2` / `#D1B764` |
-| 5 鸢尾 | `#ECE4FC` / `#3E2E6E` / `#7B61CC` | `#26213D` / `#E4DBFC` / `#A992EB` |
+| # | 名称 | 浅色底 / 条 | 深色底 / 条 |
+| --- | --- | --- | --- |
+| 0 | 海蓝 | `#DCEAFF` / `#4C7FE5` | `#16263B` / `#7EA6EA` |
+| 1 | 湖水青 | `#D6EEF2` / `#3F8B9A` | `#142E34` / `#68B4C2` |
+| 2 | 鼠尾草 | `#DCEFE3` / `#4F8B6E` | `#1A3027` / `#78B497` |
+| 3 | 靛蓝 | `#E0E5FB` / `#6F7BC4` | `#1F2440` / `#8E9AE0` |
+| 4 | 雾紫 | `#EBE3F8` / `#7F6FAA` | `#28233B` / `#A797CE` |
+| 5 | 暖砂 | `#F5EADB` / `#957A54` | `#30291F` / `#C1A279` |
+| 6 | 雾玫瑰 | `#F7E3EA` / `#A06B7D` | `#32222B` / `#C98FA2` |
+
+课程文字对比度：浅色 10.18–10.73:1，深色 12.46–13.56:1；浅色色条对底色 3.15–3.55:1，深色色条对底色 5.67–6.21:1（雾紫浅色色条已由 `#8C7DB8` 调深为 `#7F6FAA`，使浅色色条全部 ≥3:1）。
 
 颜色索引由课程名、教师、星期与节次稳定计算（由 Rust 侧的稳定哈希给出）；同一门课程的色块在刷新与重启后保持一致。
 
 ## Miuix 使用清单
 
-- 主题：`MiuixTheme(MiuixThemeColors)`，由 `lightColorScheme` / `darkColorScheme` 的字色、表面、主色字段映射到蓝白色板；支持跟随系统、浅色、深色，并动态切换状态栏/导航栏图标明暗。
+- 主题：`MiuixTheme(MiuixThemeColors)`，由 `lightColorScheme` / `darkColorScheme` 的字色、表面、主色字段映射到当前全局主题派生的 `AppColors`；支持跟随系统、浅色、深色，并动态切换状态栏/导航栏图标明暗。
 - 容器与导航：`Scaffold`、`GlassTopAppBar`、`GlassIconButton`、`GlassNavigationBar` + `GlassNavigationItem`、`Card`、`TabRow`、`TabRowWithContour`、`OverlayDialog`、`OverlayBottomSheet`；根级二级页（登录）与设置二级页为叠层 `Box`，配合 `PredictiveBackHandler` 与 `Animatable` 做一镜到底与预测性返回；设置二级页内嵌独立 `Scaffold` 承载自己的顶栏。
 - 触感：`ui/Haptics.kt` 封装 `AppHaptics`（`View.performHapticFeedback` 与 `HapticFeedbackConstants`，含 `try/catch` 兜底），通过 `LocalAppHaptics` 提供给界面；默认关闭，设置页“交互与触感”提供开关与“试一下触感”；考试顶部栏目切换、课程详情打开/关闭、周次切换等均有反馈。
 - 玻璃与模糊：`top.yukonga.miuix.kmp.blur.rememberLayerBackdrop()`、`Modifier.layerBackdrop(backdrop)`、`GlassTopAppBar(progressiveBlur = true)`、`GlassNavigationBar`。

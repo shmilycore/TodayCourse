@@ -170,27 +170,14 @@ private fun ChaoxingGradesCard(
             )
         }
         if (hasSession) {
-            Row(
+            PrimaryActionButton(
+                text = if (updating) "正在读取…" else "更新学习通成绩",
+                onClick = { controller.refreshChaoxingGrades() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SecondaryActionButton(
-                    text = "退出学习通",
-                    onClick = { controller.clearChaoxingSession() },
-                    modifier = Modifier.weight(1f),
-                    destructive = true,
-                    enabled = !updating,
-                )
-                PrimaryActionButton(
-                    text = if (updating) "正在读取…" else "更新学习通成绩",
-                    onClick = { controller.refreshChaoxingGrades() },
-                    modifier = Modifier.weight(1f),
-                    enabled = !updating,
-                )
-            }
+                enabled = !updating,
+            )
         } else {
             PrimaryActionButton(
                 text = "登录学习通",

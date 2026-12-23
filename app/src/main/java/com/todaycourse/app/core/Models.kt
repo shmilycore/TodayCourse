@@ -39,7 +39,7 @@ data class Course(
             startPeriod = obj.optInt("startPeriod"),
             endPeriod = obj.optInt("endPeriod"),
             weeks = obj.optString("weeks"),
-            colorIndex = obj.optInt("colorIndex").coerceIn(0, 5),
+            colorIndex = obj.optInt("colorIndex").coerceIn(0, 6),
             note = obj.optString("note"),
             source = obj.optString("source").ifBlank { "manual" },
         )

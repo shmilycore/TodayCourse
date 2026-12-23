@@ -37,6 +37,11 @@ object TimeSlots {
     fun endTime(period: Int): String = ends[period.coerceIn(1, 12) - 1]
 }
 
+object TimetableSections {
+    const val AfternoonStartPeriod = 5
+    const val EveningStartPeriod = 10
+}
+
 val weekdayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 val weekdayShortNames = listOf("一", "二", "三", "四", "五", "六", "日")
 
@@ -78,7 +83,7 @@ fun formatSyncTimestamp(isoDateTime: String): String {
     return "${dt.monthValue}月${dt.dayOfMonth}日 ${String.format(Locale.ROOT, "%02d:%02d", dt.hour, dt.minute)}"
 }
 
-/** FNV-1a 32-bit hash → one of six course colors. Stable for the same manual course. */
+/** FNV-1a 32-bit hash → one of seven course colors. Stable for the same manual course. */
 fun courseColorIndex(name: String, teacher: String, day: Int, startPeriod: Int): Int {
     var hash = 0x811C9DC5.toInt()
     val input = "$name|$teacher|$day|$startPeriod"
@@ -86,7 +91,7 @@ fun courseColorIndex(name: String, teacher: String, day: Int, startPeriod: Int):
         hash = hash xor (byte.toInt() and 0xFF)
         hash *= 16777619
     }
-    return (hash.toUInt() % 6u).toInt()
+    return (hash.toUInt() % 7u).toInt()
 }
 
 private val weeksAllowed = Regex("^[0-9\\s\\-–—~～,，、周()（）单双]+$")

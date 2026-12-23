@@ -219,6 +219,16 @@ class AppController(context: Context) {
         persist(state.copy(showCourseDetails = enabled, courseDetailPromptSeen = true))
     }
 
+    fun setShowCourseBar(enabled: Boolean) {
+        if (state.showCourseBar == enabled) return
+        persist(state.copy(showCourseBar = enabled))
+    }
+
+    fun setShowCourseBorder(enabled: Boolean) {
+        if (state.showCourseBorder == enabled) return
+        persist(state.copy(showCourseBorder = enabled))
+    }
+
     fun dismissCourseDetailPrompt() {
         if (!state.courseDetailPromptSeen) persist(state.copy(courseDetailPromptSeen = true))
     }

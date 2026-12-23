@@ -50,6 +50,8 @@ class AppStateLogicTest {
         assertFalse(AppState().hapticFeedbackEnabled)
         assertTrue(AppState().autoSyncEnabled)
         assertFalse(AppState().showCourseDetails)
+        assertFalse(AppState().showCourseBar)
+        assertFalse(AppState().showCourseBorder)
     }
 
     @Test
@@ -63,12 +65,23 @@ class AppStateLogicTest {
     }
 
     @Test
-    fun scheduleThemeCatalogFallsBackToSky() {
-        assertEquals("sky", ScheduleThemeCatalog.normalize(""))
-        assertEquals("sky", ScheduleThemeCatalog.normalize("unknown-theme"))
+    fun scheduleThemeCatalogDefaultsToCobaltAndMigratesLegacySky() {
+        assertEquals("cobalt", ScheduleThemeCatalog.normalize(""))
+        assertEquals("cobalt", ScheduleThemeCatalog.normalize("unknown-theme"))
+        assertEquals("cobalt", ScheduleThemeCatalog.normalize("sunset"))
+        assertEquals("sky", ScheduleThemeCatalog.normalize("sky"))
+        assertEquals("cobalt", ScheduleThemeCatalog.normalize("cobalt"))
         assertEquals("forest", ScheduleThemeCatalog.normalize("forest"))
-        assertEquals(6, ScheduleThemeCatalog.Ids.size)
-        assertEquals("sky", AppState().scheduleTheme)
+        assertEquals("mist", ScheduleThemeCatalog.normalize("mist"))
+        assertEquals("cobalt", ScheduleThemeCatalog.migrate("sky", savedCatalogVersion = 0))
+        assertEquals("sky", ScheduleThemeCatalog.migrate("sky", savedCatalogVersion = 1))
+        assertEquals("forest", ScheduleThemeCatalog.migrate("forest", savedCatalogVersion = 0))
+        assertEquals(9, ScheduleThemeCatalog.Ids.size)
+        assertEquals(
+            setOf("cobalt", "mist", "sea", "bamboo", "oat", "sakura", "mint", "sky", "forest"),
+            ScheduleThemeCatalog.Ids,
+        )
+        assertEquals("cobalt", AppState().scheduleTheme)
     }
 
     @Test

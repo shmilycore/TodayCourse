@@ -12,10 +12,15 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 object ScheduleThemeCatalog {
-    const val DefaultId = "sky"
-    val Ids = setOf("sky", "forest", "sunset", "macaron", "morandi", "ink")
+    const val DefaultId = "cobalt"
+    const val CatalogVersion = 1
+    val Ids = setOf("cobalt", "mist", "sea", "bamboo", "oat", "sakura", "mint", "sky", "forest")
 
     fun normalize(id: String): String = id.takeIf { it in Ids } ?: DefaultId
+
+    /** Moves a state saved before 1.0.2.9 from the old default sky to the new default cobalt. */
+    fun migrate(id: String, savedCatalogVersion: Int): String =
+        if (savedCatalogVersion < CatalogVersion && id == "sky") DefaultId else normalize(id)
 }
 
 data class AppState(
@@ -29,6 +34,8 @@ data class AppState(
     val scheduleTheme: String = ScheduleThemeCatalog.DefaultId,
     val rememberCredentials: Boolean = true,
     val showCourseDetails: Boolean = false,
+    val showCourseBar: Boolean = false,
+    val showCourseBorder: Boolean = false,
     val courseDetailPromptSeen: Boolean = false,
     val showExamsInSchedule: Boolean = false,
     val examSchedulePromptSeen: Boolean = false,
@@ -66,9 +73,12 @@ object AppStateCodec {
         root.put("termYear", state.termYear)
         root.put("termAutumn", state.termAutumn)
         root.put("themeMode", state.themeMode)
+        root.put("themeCatalogVersion", ScheduleThemeCatalog.CatalogVersion)
         root.put("scheduleTheme", ScheduleThemeCatalog.normalize(state.scheduleTheme))
         root.put("rememberCredentials", state.rememberCredentials)
         root.put("showCourseDetails", state.showCourseDetails)
+        root.put("showCourseBar", state.showCourseBar)
+        root.put("showCourseBorder", state.showCourseBorder)
         root.put("courseDetailPromptSeen", state.courseDetailPromptSeen)
         root.put("showExamsInSchedule", state.showExamsInSchedule)
         root.put("examSchedulePromptSeen", state.examSchedulePromptSeen)
@@ -85,6 +95,7 @@ object AppStateCodec {
 
     fun decode(text: String): AppState {
         val root = JSONObject(text)
+        val savedCatalogVersion = root.optInt("themeCatalogVersion", 0)
         return AppState(
             courses = root.optJSONArray("courses").toCourses(),
             exams = root.optJSONArray("exams").toExams(),
@@ -95,9 +106,11 @@ object AppStateCodec {
             themeMode = root.optString("themeMode", "system").let {
                 if (it == "light" || it == "dark") it else "system"
             },
-            scheduleTheme = ScheduleThemeCatalog.normalize(root.optString("scheduleTheme")),
+            scheduleTheme = ScheduleThemeCatalog.migrate(root.optString("scheduleTheme"), savedCatalogVersion),
             rememberCredentials = root.optBoolean("rememberCredentials", true),
             showCourseDetails = root.optBoolean("showCourseDetails", false),
+            showCourseBar = root.optBoolean("showCourseBar", false),
+            showCourseBorder = root.optBoolean("showCourseBorder", false),
             courseDetailPromptSeen = root.optBoolean("courseDetailPromptSeen", false),
             showExamsInSchedule = root.optBoolean("showExamsInSchedule", false),
             examSchedulePromptSeen = root.optBoolean("examSchedulePromptSeen", false),

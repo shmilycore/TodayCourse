@@ -115,7 +115,8 @@ private data class TimetableMetrics(
 ) {
     fun periodTop(period: Int): Dp {
         val p = period.coerceIn(1, 12)
-        val extra = (if (p > 4) 1 else 0) + (if (p > 8) 1 else 0)
+        val extra = (if (p >= TimetableSections.AfternoonStartPeriod) 1 else 0) +
+            (if (p >= TimetableSections.EveningStartPeriod) 1 else 0)
         return LabelTop + (cellHeight + CellGap) * (p - 1).toFloat() + SectionGap * extra.toFloat()
     }
 
@@ -333,7 +334,7 @@ fun ScheduleScreen(
 
         val cardContentWidth = maxWidth - ScreenHorizontalPadding * 2 - CardInsideHorizontal * 2
         val dayColumnWidth = (cardContentWidth - PeriodColumnWidth) / 7f
-        // 2dp block padding + 3dp color bar + 3dp inner text padding.
+        // 1dp outer margin per side + 2dp inner text padding per side + 2dp safety margin.
         val courseTextWidth = (dayColumnWidth - 8.dp).coerceAtLeast(24.dp)
         val metrics = remember(cellHeight, courseTextWidth) { TimetableMetrics(cellHeight, courseTextWidth) }
         val timetableHeight = DayHeaderHeight + DayHeaderSpacing + CardInsideVertical * 2 + metrics.gridHeight
@@ -466,6 +467,8 @@ fun ScheduleScreen(
                                     exams = state.exams,
                                     showExamsInSchedule = state.showExamsInSchedule,
                                     showDetails = state.showCourseDetails,
+                                    showCourseBar = state.showCourseBar,
+                                    showCourseBorder = state.showCourseBorder,
                                     metrics = metrics,
                                     textMeasurer = textMeasurer,
                                     gapPx = gapPx,
@@ -507,6 +510,8 @@ private fun WeekPage(
     exams: List<Exam>,
     showExamsInSchedule: Boolean,
     showDetails: Boolean,
+    showCourseBar: Boolean,
+    showCourseBorder: Boolean,
     metrics: TimetableMetrics,
     textMeasurer: TextMeasurer,
     gapPx: Int,
@@ -523,6 +528,8 @@ private fun WeekPage(
         nowMinutes = nowMinutes,
         metrics = metrics,
         showDetails = showDetails,
+        showCourseBar = showCourseBar,
+        showCourseBorder = showCourseBorder,
         textMeasurer = textMeasurer,
         gapPx = gapPx,
         onCourseClick = onCourseClick,
@@ -850,19 +857,21 @@ private fun TimetableCard(
     nowMinutes: Int,
     metrics: TimetableMetrics,
     showDetails: Boolean,
+    showCourseBar: Boolean,
+    showCourseBorder: Boolean,
     textMeasurer: TextMeasurer,
     gapPx: Int,
     onCourseClick: (Course) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = AppTheme.colors
+    val colors = AppTheme.colors.schedule
     Card(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = 16.dp,
         insideMargin = PaddingValues(horizontal = CardInsideHorizontal, vertical = CardInsideVertical),
-        colors = CardDefaults.defaultColors(color = colors.card, contentColor = colors.ink),
+        colors = CardDefaults.defaultColors(color = colors.surface, contentColor = colors.text),
     ) {
-        // Day header
+        // Day header: quiet weekday/date labels; today gets a short accent rule above its column.
         Row(modifier = Modifier.fillMaxWidth()) {
             Spacer(modifier = Modifier.width(PeriodColumnWidth))
             for (day in 1..7) {
@@ -875,22 +884,32 @@ private fun TimetableCard(
                         .padding(horizontal = 1.dp)
                         .height(DayHeaderHeight)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isToday) colors.accentSoft else Color.Transparent),
+                        .background(if (isToday) colors.today else Color.Transparent),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
+                    if (isToday) {
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = 1.5.dp)
+                                .width(16.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(colors.accent),
+                        )
+                    }
                     Text(
                         text = weekdayShortNames[day - 1],
-                        color = if (isToday) colors.accent else colors.inkMuted,
+                        color = if (isToday) colors.text else colors.textMuted,
                         fontSize = 10.sp,
-                        lineHeight = 12.sp,
+                        lineHeight = 11.sp,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                     )
                     Text(
                         text = date?.dayOfMonth?.toString().orEmpty(),
-                        color = if (isToday) colors.accent else colors.ink,
+                        color = if (isToday) colors.text else colors.textMuted,
                         fontSize = 14.sp,
-                        lineHeight = 17.sp,
+                        lineHeight = 16.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -908,11 +927,11 @@ private fun TimetableCard(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val left = PeriodColumnWidth.toPx()
                 val colW = (size.width - left) / 7f
-                val hairline = colors.hairline
+                val hairline = colors.line
                 for (p in 1..12) {
                     val y = metrics.periodTop(p).toPx()
                     drawLine(
-                        color = hairline.copy(alpha = 0.8f),
+                        color = hairline.copy(alpha = 0.9f),
                         start = Offset(left + 1.dp.toPx(), y),
                         end = Offset(size.width - 1.dp.toPx(), y),
                         strokeWidth = 1.dp.toPx(),
@@ -921,7 +940,7 @@ private fun TimetableCard(
                 for (i in 1..6) {
                     val x = left + colW * i
                     drawLine(
-                        color = hairline.copy(alpha = 0.4f),
+                        color = hairline.copy(alpha = 0.55f),
                         start = Offset(x, LabelTop.toPx()),
                         end = Offset(x, size.height),
                         strokeWidth = 1.dp.toPx(),
@@ -941,13 +960,13 @@ private fun TimetableCard(
                         .width(PeriodColumnWidth)
                         .height(LabelTop)
                         .wrapTextCenter(),
-                    color = colors.inkMuted,
+                    color = colors.textMuted,
                     fontSize = 8.sp,
                     lineHeight = 10.sp,
                     textAlign = TextAlign.Center,
                 )
-                SectionLabel("下午", metrics.periodTop(5) - SectionGap + 1.dp)
-                SectionLabel("晚间", metrics.periodTop(9) - SectionGap + 1.dp)
+                SectionLabel("下午", metrics.periodTop(TimetableSections.AfternoonStartPeriod) - SectionGap + 1.dp)
+                SectionLabel("晚间", metrics.periodTop(TimetableSections.EveningStartPeriod) - SectionGap + 1.dp)
                 val compactRail = metrics.cellHeight < 30.dp
                 for (period in 1..12) {
                     Column(
@@ -960,7 +979,7 @@ private fun TimetableCard(
                     ) {
                         Text(
                             text = TimeSlots.startTime(period),
-                            color = colors.inkSoft,
+                            color = colors.textSecondary,
                             fontSize = if (compactRail) 7.2.sp else 8.sp,
                             lineHeight = if (compactRail) 8.2.sp else 9.4.sp,
                             fontWeight = FontWeight.Medium,
@@ -968,7 +987,7 @@ private fun TimetableCard(
                         )
                         Text(
                             text = TimeSlots.endTime(period),
-                            color = colors.inkMuted,
+                            color = colors.textMuted,
                             fontSize = if (compactRail) 6.8.sp else 7.4.sp,
                             lineHeight = if (compactRail) 7.8.sp else 8.8.sp,
                             maxLines = 1,
@@ -1002,7 +1021,7 @@ private fun TimetableCard(
                                     .fillMaxWidth()
                                     .height(metrics.gridHeight - LabelTop)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(colors.todayTint),
+                                    .background(colors.today),
                             )
                         }
                         dayCourses.forEach { course ->
@@ -1010,6 +1029,8 @@ private fun TimetableCard(
                                 course = course,
                                 metrics = metrics,
                                 showDetails = showDetails,
+                                showCourseBar = showCourseBar,
+                                showCourseBorder = showCourseBorder,
                                 textMeasurer = textMeasurer,
                                 gapPx = gapPx,
                                 onClick = { onCourseClick(course) },
@@ -1031,14 +1052,14 @@ private fun TimetableCard(
                         val y = lineOffset.toPx()
                         val dotX = x0 + 2.5.dp.toPx()
                         drawLine(
-                            color = colors.nowLine,
+                            color = colors.accent,
                             start = Offset(dotX, y),
                             end = Offset(x1, y),
                             strokeWidth = 1.5.dp.toPx(),
                             cap = StrokeCap.Round,
                         )
                         drawCircle(
-                            color = colors.nowLine,
+                            color = colors.accent,
                             radius = 3.5.dp.toPx(),
                             center = Offset(dotX, y),
                         )
@@ -1054,16 +1075,25 @@ private fun CourseBlock(
     course: Course,
     metrics: TimetableMetrics,
     showDetails: Boolean,
+    showCourseBar: Boolean,
+    showCourseBorder: Boolean,
     textMeasurer: TextMeasurer,
     gapPx: Int,
     onClick: () -> Unit,
 ) {
     val colors = AppTheme.colors
+    val schedule = colors.schedule
     val isExam = course.source == "exam"
     val palette = if (isExam) {
-        CourseColor(background = colors.accentSoft, ink = colors.ink, bar = colors.accent)
+        CourseColor(background = schedule.accentSoft, ink = schedule.accentText, bar = schedule.accent)
     } else {
-        colors.courseColors[Math.floorMod(course.colorIndex, 6)]
+        schedule.courseColors[Math.floorMod(course.colorIndex, 7)]
+    }
+    val blockBackground = palette.background
+    val borderColor = if (isExam) {
+        schedule.accent.copy(alpha = 0.55f)
+    } else {
+        palette.ink.copy(alpha = if (colors.isDark) 0.28f else 0.18f)
     }
     val duration = (course.endPeriod - course.startPeriod + 1).coerceAtLeast(1)
     val blockHeight = metrics.blockHeight(course.startPeriod, course.endPeriod)
@@ -1114,12 +1144,12 @@ private fun CourseBlock(
             .fillMaxWidth()
             .height(blockHeight)
             .clip(RoundedCornerShape(8.dp))
-            .background(palette.background)
+            .background(blockBackground)
             .then(
-                if (isExam) {
+                if (showCourseBorder) {
                     Modifier.squircleBorder(
                         width = 1.dp,
-                        color = colors.accentLine,
+                        color = borderColor,
                         cornerRadius = 8.dp,
                     )
                 } else {
@@ -1128,16 +1158,18 @@ private fun CourseBlock(
             )
             .clickable(onClick = onClick),
     ) {
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .background(palette.bar),
-        )
+        if (showCourseBar) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .background(palette.bar),
+            )
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 2.dp, end = 1.dp, top = 2.dp, bottom = 2.dp),
+                .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
         ) {
             Text(
                 text = course.name,
@@ -1150,7 +1182,7 @@ private fun CourseBlock(
                 Text(
                     text = detail,
                     modifier = Modifier.padding(top = 1.dp),
-                    color = palette.ink.copy(alpha = 0.82f),
+                    color = palette.ink.copy(alpha = 0.86f),
                     fontSize = fit.detailSp.sp,
                     lineHeight = fit.detailLineSp.sp,
                 )
@@ -1267,7 +1299,7 @@ private fun androidx.compose.foundation.layout.BoxScope.SectionLabel(text: Strin
             .width(PeriodColumnWidth)
             .height(10.dp)
             .wrapTextCenter(),
-        color = AppTheme.colors.inkMuted,
+        color = AppTheme.colors.schedule.textMuted,
         fontSize = 8.sp,
         lineHeight = 9.5.sp,
         textAlign = TextAlign.Center,

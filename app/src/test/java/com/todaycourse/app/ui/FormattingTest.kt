@@ -46,12 +46,23 @@ class FormattingTest {
     }
 
     @Test
+    fun eveningSectionStartsAfter1740() {
+        assertEquals(5, TimetableSections.AfternoonStartPeriod)
+        assertEquals(10, TimetableSections.EveningStartPeriod)
+        assertEquals(17 * 60 + 40, TimeSlots.endMinutes(TimetableSections.EveningStartPeriod - 1))
+        assertTrue(
+            TimeSlots.startMinutes(TimetableSections.EveningStartPeriod) >
+                TimeSlots.minutesOf("17:40")!!,
+        )
+    }
+
+    @Test
     fun colorIndexIsStableAndBounded() {
         val first = courseColorIndex("计算机网络技术", "张老师", 1, 1)
         val second = courseColorIndex("计算机网络技术", "张老师", 1, 1)
         assertEquals(first, second)
-        assertTrue(first in 0..5)
-        assertTrue(courseColorIndex("高等数学", "李老师", 3, 5) in 0..5)
+        assertTrue(first in 0..6)
+        assertTrue(courseColorIndex("高等数学", "李老师", 3, 5) in 0..6)
     }
 
     @Test

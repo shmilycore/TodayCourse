@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
@@ -13,159 +14,306 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
 @Immutable
 data class CourseColor(val background: Color, val ink: Color, val bar: Color)
 
+/**
+ * Full theme palette. Every app surface (page background, cards, top bar, floating navigation,
+ * switches and pressed states) derives from these tokens, so choosing a theme repaints the whole
+ * app rather than only the timetable panel.
+ */
+@Immutable
+data class SchedulePalette(
+    val background: Color,
+    val surface: Color,
+    val text: Color,
+    val textSecondary: Color,
+    val textMuted: Color,
+    val line: Color,
+    val accent: Color,
+    val accentSoft: Color,
+    val accentText: Color,
+    val today: Color,
+    val courseColors: List<CourseColor>,
+)
+
 @Immutable
 data class ScheduleTheme(
     val id: String,
     val name: String,
+    val englishName: String,
     val description: String,
-    val light: List<CourseColor>,
-    val dark: List<CourseColor>,
+    val light: SchedulePalette,
+    val dark: SchedulePalette,
 ) {
-    fun colors(darkMode: Boolean): List<CourseColor> = if (darkMode) dark else light
+    fun palette(darkMode: Boolean): SchedulePalette = if (darkMode) dark else light
+
+    fun colors(darkMode: Boolean): List<CourseColor> = palette(darkMode).courseColors
 }
 
+private fun palette(
+    background: Long,
+    surface: Long,
+    text: Long,
+    textSecondary: Long,
+    textMuted: Long,
+    line: Long,
+    accent: Long,
+    accentSoft: Long,
+    accentText: Long,
+    today: Long,
+    vararg courses: Pair<Long, Long>,
+): SchedulePalette = SchedulePalette(
+    background = Color(background),
+    surface = Color(surface),
+    text = Color(text),
+    textSecondary = Color(textSecondary),
+    textMuted = Color(textMuted),
+    line = Color(line),
+    accent = Color(accent),
+    accentSoft = Color(accentSoft),
+    accentText = Color(accentText),
+    today = Color(today),
+    courseColors = courses.map { (paper, ink) ->
+        CourseColor(background = Color(paper), ink = Color(ink), bar = Color(ink))
+    },
+)
+
+/** Same as [palette], for cobalt's coloured-paper courses with one shared ink and a bar colour each. */
+private fun barPalette(
+    background: Long,
+    surface: Long,
+    text: Long,
+    textSecondary: Long,
+    textMuted: Long,
+    line: Long,
+    accent: Long,
+    accentSoft: Long,
+    accentText: Long,
+    today: Long,
+    courseInk: Long,
+    vararg courses: Pair<Long, Long>,
+): SchedulePalette = SchedulePalette(
+    background = Color(background),
+    surface = Color(surface),
+    text = Color(text),
+    textSecondary = Color(textSecondary),
+    textMuted = Color(textMuted),
+    line = Color(line),
+    accent = Color(accent),
+    accentSoft = Color(accentSoft),
+    accentText = Color(accentText),
+    today = Color(today),
+    courseColors = courses.map { (paper, bar) ->
+        CourseColor(background = Color(paper), ink = Color(courseInk), bar = Color(bar))
+    },
+)
+
 /**
- * Six local course palettes. Every palette keeps the card ink at 8:1 contrast or higher on its
- * paper tint in both modes, and the 3dp identity bar stays above 3:1 in light mode, so course
- * names stay crisp while the overall timetable still reads as fresh and calm.
+ * Nine themes used across the whole app. Light tokens follow the supplied design one-to-one
+ * (tinted page backdrop → white cards → tinted course blocks); dark palettes keep the same hue
+ * family with lifted surfaces and bright pastel ink so every course title stays above 9:1 contrast.
  */
 object ScheduleThemes {
     val all: List<ScheduleTheme> = listOf(
         ScheduleTheme(
+            id = "cobalt",
+            name = "钴蓝",
+            englishName = "Cobalt Blue",
+            description = "清亮钴蓝主色，蓝白界面干净直接；课程块以海蓝、湖水青、鼠尾草、靛蓝、雾紫、暖砂与雾玫瑰低饱和搭配，统一深蓝文字。",
+            light = barPalette(
+                0xFFF3F7FF, 0xFFFFFFFF, 0xFF14243B, 0xFF4B5D76, 0xFF7E8DA4, 0xFFE1E9F4,
+                0xFF2563EB, 0xFFE4EEFF, 0xFF245FEA, 0xFFEAF2FF,
+                0xFF17325C,
+                0xFFDCEAFF to 0xFF4C7FE5,
+                0xFFD6EEF2 to 0xFF3F8B9A,
+                0xFFDCEFE3 to 0xFF4F8B6E,
+                0xFFE0E5FB to 0xFF6F7BC4,
+                0xFFEBE3F8 to 0xFF7F6FAA,
+                0xFFF5EADB to 0xFF957A54,
+                0xFFF7E3EA to 0xFFA06B7D,
+            ),
+            dark = barPalette(
+                0xFF0F1420, 0xFF171D2B, 0xFFEAF0FA, 0xFFB2BFD4, 0xFF8695AD, 0xFF273247,
+                0xFF6B9BFF, 0xFF1A2B48, 0xFF90B7FF, 0xFF162338,
+                0xFFEAF2FF,
+                0xFF16263B to 0xFF7EA6EA,
+                0xFF142E34 to 0xFF68B4C2,
+                0xFF1A3027 to 0xFF78B497,
+                0xFF1F2440 to 0xFF8E9AE0,
+                0xFF28233B to 0xFFA797CE,
+                0xFF30291F to 0xFFC1A279,
+                0xFF32222B to 0xFFC98FA2,
+            ),
+        ),
+        ScheduleTheme(
+            id = "mist",
+            name = "晨雾青",
+            englishName = "Mist Sage",
+            description = "鼠尾草绿为主色，课程色偏冷。最中性耐看的一版，适合长时间盯屏。",
+            light = palette(
+                0xFFF4F7F4, 0xFFFFFFFF, 0xFF1E2A26, 0xFF5A6B64, 0xFF8C9B95, 0xFFE3EAE6,
+                0xFF3E8E7E, 0xFFE2F1ED, 0xFF2C6E61, 0xFFF1F7F4,
+                0xFFE4F2EA to 0xFF24684C, 0xFFE3EEF8 to 0xFF24578A, 0xFFECEAF8 to 0xFF514A8C,
+                0xFFFAF0DC to 0xFF8A5A14, 0xFFDEF1F1 to 0xFF1F6C70, 0xFFFAE8EA to 0xFF8E3A48,
+                0xFFEEF1E4 to 0xFF5C6626,
+            ),
+            dark = palette(
+                0xFF121912, 0xFF1B231B, 0xFFE8EDEC, 0xFFA5B6B0, 0xFF829790, 0xFF313F31,
+                0xFF7CC0B3, 0xFF21453E, 0xFFABD9CF, 0xFF1D2F2C,
+                0xFF1C3828 to 0xFFCDEADE, 0xFF182B3C to 0xFFCADBEC, 0xFF1D183C to 0xFFD2CFE7,
+                0xFF3C3018 to 0xFFEEDFC9, 0xFF1A3A3A to 0xFFCBEAEC, 0xFF3C181C to 0xFFE8CFD3,
+                0xFF31371D to 0xFFE5E9CE,
+            ),
+        ),
+        ScheduleTheme(
+            id = "sea",
+            name = "海盐蓝",
+            englishName = "Sea Salt",
+            description = "海盐蓝 + 薄荷青，最「清爽」的组合，蓝绿课程色区分度高、辨识快。",
+            light = palette(
+                0xFFF3F7FB, 0xFFFFFFFF, 0xFF1B2733, 0xFF556678, 0xFF8A9AAB, 0xFFE1EAF2,
+                0xFF3B82C4, 0xFFE1EEF9, 0xFF2563A8, 0xFFF1F6FC,
+                0xFFE2EEFA to 0xFF215C96, 0xFFDDF1F0 to 0xFF1C6A6C, 0xFFE8E9FA to 0xFF4348A0,
+                0xFFE3F3E8 to 0xFF236B45, 0xFFFBF1DD to 0xFF8A5B15, 0xFFFBE9EC to 0xFF963D4E,
+                0xFFEEF3E4 to 0xFF4C6627,
+            ),
+            dark = palette(
+                0xFF121619, 0xFF1B1F23, 0xFFE8EBED, 0xFFA5ADB6, 0xFF828C97, 0xFF31383F,
+                0xFF6FA0CD, 0xFF213445, 0xFFA3C3E1, 0xFF1D272F,
+                0xFF182A3C to 0xFFC9DBEE, 0xFF193B39 to 0xFFCAECED, 0xFF181A3C to 0xFFCFD0E7,
+                0xFF1A3A24 to 0xFFCCEADA, 0xFF3C3018 to 0xFFEEDFC9, 0xFF3C181E to 0xFFE8CFD4,
+                0xFF2F391B to 0xFFDEE8CE,
+            ),
+        ),
+        ScheduleTheme(
+            id = "bamboo",
+            name = "竹影",
+            englishName = "Bamboo",
+            description = "竹叶绿配暖米黄，自然感最强。适合想弱化「工具感」的校园/生活类定位。",
+            light = palette(
+                0xFFF5F8F1, 0xFFFFFFFF, 0xFF1F2A1C, 0xFF5C6B55, 0xFF8E9C87, 0xFFE4EBDF,
+                0xFF5C9A4A, 0xFFE6F2E0, 0xFF3C752E, 0xFFF3F8EE,
+                0xFFE6F3E0 to 0xFF2F6B27, 0xFFF8F0D9 to 0xFF80601A, 0xFFDDF0EC to 0xFF1B655C,
+                0xFFE3EDF7 to 0xFF275783, 0xFFEDEBF8 to 0xFF554C8E, 0xFFFAEAE8 to 0xFF8C3F42,
+                0xFFF0F2E2 to 0xFF5E6524,
+            ),
+            dark = palette(
+                0xFF161912, 0xFF1F231B, 0xFFE9EDE8, 0xFFA9B6A5, 0xFF869782, 0xFF393F31,
+                0xFF8DBD80, 0xFF294521, 0xFFB7D6AD, 0xFF212F1D,
+                0xFF243C18 to 0xFFD1E9CE, 0xFF3C3318 to 0xFFEEE2C9, 0xFF1B3A33 to 0xFFCAECE8,
+                0xFF182A3C to 0xFFCBDCEB, 0xFF1E183C to 0xFFD2CFE7, 0xFF3C1C18 to 0xFFE7CFD0,
+                0xFF35391B to 0xFFE6E9CD,
+            ),
+        ),
+        ScheduleTheme(
+            id = "oat",
+            name = "燕麦米",
+            englishName = "Oat Cream",
+            description = "暖米底 + 焦糖主题色，护眼柔和。课程色整体降饱和，夜间使用不刺眼。",
+            light = palette(
+                0xFFFAF7F1, 0xFFFFFFFF, 0xFF2A251E, 0xFF6B6357, 0xFF9C9486, 0xFFEBE5DA,
+                0xFFB07C4A, 0xFFF6EBDB, 0xFF8C5E2E, 0xFFFBF6EC,
+                0xFFF8EBD8 to 0xFF85581C, 0xFFE6F1E2 to 0xFF2F6A3A, 0xFFE4EDF5 to 0xFF2B5A80,
+                0xFFFAE8E4 to 0xFF8F4238, 0xFFEEEBF6 to 0xFF54498A, 0xFFDDF0EE to 0xFF1D6660,
+                0xFFF1EFE2 to 0xFF66602A,
+            ),
+            dark = palette(
+                0xFF191712, 0xFF23201B, 0xFFEDEBE8, 0xFFB6AFA5, 0xFF978E82, 0xFF3F3A31,
+                0xFFC29D7B, 0xFF453321, 0xFFDAC1AA, 0xFF2F261D,
+                0xFF3C2D18 to 0xFFEEDEC9, 0xFF24381C to 0xFFCFE7D4, 0xFF182B3C to 0xFFCDDDEA,
+                0xFF3C1F18 to 0xFFE8D1CF, 0xFF231B39 to 0xFFD3CFE7, 0xFF1B3A36 to 0xFFCBECE9,
+                0xFF38341C to 0xFFE7E5CF,
+            ),
+        ),
+        ScheduleTheme(
+            id = "sakura",
+            name = "樱粉雾",
+            englishName = "Sakura Mist",
+            description = "雾感樱粉，甜而不腻。粉/紫/蓝/绿四色位区分清楚，偏年轻活泼。",
+            light = palette(
+                0xFFFBF6F7, 0xFFFFFFFF, 0xFF2B2124, 0xFF6E5F64, 0xFFA0929A, 0xFFF0E4E7,
+                0xFFD4708C, 0xFFFBE6EC, 0xFFA64B67, 0xFFFCF3F6,
+                0xFFFBE5EA to 0xFF9A3555, 0xFFEDE9F8 to 0xFF534A92, 0xFFE3EEF8 to 0xFF27598C,
+                0xFFE4F2E8 to 0xFF2A6B47, 0xFFFBF0DB to 0xFF8A5A18, 0xFFDEF1F0 to 0xFF1E6B6C,
+                0xFFF3F1E2 to 0xFF6B6229,
+            ),
+            dark = palette(
+                0xFF191214, 0xFF231B1C, 0xFFEDE8E9, 0xFFB6A5AA, 0xFF978288, 0xFF3F3134,
+                0xFFCD6F89, 0xFF45212B, 0xFFE1A3B4, 0xFF2F1D22,
+                0xFF3C1820 to 0xFFEACDD6, 0xFF22183C to 0xFFD2CFE7, 0xFF182B3C to 0xFFCBDBEC,
+                0xFF1C3824 to 0xFFCFE8DA, 0xFF3C3018 to 0xFFEEDEC9, 0xFF1A3A39 to 0xFFCBEBEC,
+                0xFF3B371A to 0xFFE8E5CE,
+            ),
+        ),
+        ScheduleTheme(
+            id = "mint",
+            name = "薄荷风",
+            englishName = "Mint Breeze",
+            description = "薄荷青绿贯穿全局，课程色以青蓝绿为主，视觉最统一、最「透气」。",
+            light = palette(
+                0xFFF2FAF8, 0xFFFFFFFF, 0xFF16292A, 0xFF506B6C, 0xFF88A3A4, 0xFFDDEEEC,
+                0xFF17A398, 0xFFD9F3F0, 0xFF0D766E, 0xFFEFFAF8,
+                0xFFD9F2EF to 0xFF0F6E66, 0xFFE1EEF9 to 0xFF215D94, 0xFFE2F4E6 to 0xFF226B3F,
+                0xFFFBF1DC to 0xFF87590F, 0xFFEAE9F9 to 0xFF4A469A, 0xFFFBE8EC to 0xFF933B52,
+                0xFFEEF4E3 to 0xFF4E6B2A,
+            ),
+            dark = palette(
+                0xFF121917, 0xFF1B2321, 0xFFE8EDED, 0xFFA5B5B6, 0xFF829697, 0xFF313F3B,
+                0xFF64D8CF, 0xFF214542, 0xFFA0E3DE, 0xFF1D2F2E,
+                0xFF183C38 to 0xFFC9EEEB, 0xFF182C3C to 0xFFC9DCEE, 0xFF183C20 to 0xFFCCEAD8,
+                0xFF3C3018 to 0xFFEEE0C9, 0xFF1B183C to 0xFFD0CFE7, 0xFF3C1820 to 0xFFE8CFD5,
+                0xFF2F3B19 to 0xFFDDE8CF,
+            ),
+        ),
+        ScheduleTheme(
             id = "sky",
             name = "晴空",
-            description = "清爽蓝白 · 海蓝、薄荷、杏橙、玫瑰、麦金、鸢尾",
-            light = listOf(
-                CourseColor(Color(0xFFEEF6FF), Color(0xFF12365F), Color(0xFF2F7DF6)),
-                CourseColor(Color(0xFFE9F8F1), Color(0xFF0E4637), Color(0xFF149270)),
-                CourseColor(Color(0xFFFFF2E7), Color(0xFF6B3413), Color(0xFFE0712C)),
-                CourseColor(Color(0xFFFFEDF2), Color(0xFF6D263D), Color(0xFFD25276)),
-                CourseColor(Color(0xFFFBF5DE), Color(0xFF57460C), Color(0xFFAD8111)),
-                CourseColor(Color(0xFFF3EFFF), Color(0xFF392B68), Color(0xFF7358D0)),
+            englishName = "Clear Sky",
+            description = "淡紫蓝主色，气质干净冷静。紫/蓝/青相邻色位靠明度拉开，不会糊成一片。",
+            light = palette(
+                0xFFF4F6FC, 0xFFFFFFFF, 0xFF1C2233, 0xFF565E78, 0xFF8C93AB, 0xFFE3E6F1,
+                0xFF6B7BD8, 0xFFE6E9FA, 0xFF4C5BBF, 0xFFF2F4FD,
+                0xFFE6E8FB to 0xFF3F4AA8, 0xFFE1EEFA to 0xFF1F5E97, 0xFFDCF1F1 to 0xFF1A6A6D,
+                0xFFE3F3E9 to 0xFF266B49, 0xFFFBF1DD to 0xFF875B17, 0xFFFBE9EE to 0xFF953C58,
+                0xFFEDF2E6 to 0xFF4A6A33,
             ),
-            dark = listOf(
-                CourseColor(Color(0xFF16263B), Color(0xFFDCEBFF), Color(0xFF78ACFF)),
-                CourseColor(Color(0xFF122E27), Color(0xFFD4F2E5), Color(0xFF62C8A7)),
-                CourseColor(Color(0xFF352217), Color(0xFFFFE3D1), Color(0xFFF0A06E)),
-                CourseColor(Color(0xFF341B24), Color(0xFFFBDEE6), Color(0xFFEA8CA4)),
-                CourseColor(Color(0xFF2D2816), Color(0xFFF3EAC7), Color(0xFFD2B65F)),
-                CourseColor(Color(0xFF242039), Color(0xFFE6DFFF), Color(0xFFA892EB)),
+            dark = palette(
+                0xFF121419, 0xFF1B1D23, 0xFFE8E9ED, 0xFFA5A9B6, 0xFF828797, 0xFF31353F,
+                0xFF7382DD, 0xFF212645, 0xFFA0AAE3, 0xFF1D202F,
+                0xFF181C3C to 0xFFCED1E9, 0xFF182B3C to 0xFFC9DCEE, 0xFF193B3B to 0xFFC9ECED,
+                0xFF1A3A26 to 0xFFCDE9DC, 0xFF3C3018 to 0xFFEEDFC9, 0xFF3C1822 to 0xFFE8CFD7,
+                0xFF2C371D to 0xFFD9E7CF,
             ),
         ),
         ScheduleTheme(
             id = "forest",
-            name = "森屿",
-            description = "自然森系 · 新叶、湖水、苔绿、木色、岩灰、莓果",
-            light = listOf(
-                CourseColor(Color(0xFFECF7EF), Color(0xFF173F2A), Color(0xFF348F58)),
-                CourseColor(Color(0xFFE7F6F5), Color(0xFF0C4444), Color(0xFF1E8F8F)),
-                CourseColor(Color(0xFFF4F7E6), Color(0xFF3D4A12), Color(0xFF7C961F)),
-                CourseColor(Color(0xFFFBF3E3), Color(0xFF5A3B10), Color(0xFFB57E26)),
-                CourseColor(Color(0xFFEFEFEA), Color(0xFF343A36), Color(0xFF69766E)),
-                CourseColor(Color(0xFFF7EEF1), Color(0xFF57283A), Color(0xFFA85673)),
+            name = "森呼吸",
+            englishName = "Forest Breath",
+            description = "墨绿主题色，底色最沉静，课程色块对比最强，密集课表下最好扫读。",
+            light = palette(
+                0xFFF1F5EF, 0xFFFFFFFF, 0xFF1A2418, 0xFF56654F, 0xFF87957F, 0xFFDFE7DB,
+                0xFF2F7D4F, 0xFFDDEEDE, 0xFF1F6238, 0xFFEEF5EC,
+                0xFFDFEFDF to 0xFF1F6235, 0xFFF6EED7 to 0xFF7C5A15, 0xFFE2ECF6 to 0xFF27557E,
+                0xFFDBEFEB to 0xFF17645B, 0xFFEAE9F6 to 0xFF4C4690, 0xFFF9E8E6 to 0xFF8A3D3B,
+                0xFFEAEFE0 to 0xFF4E6024,
             ),
-            dark = listOf(
-                CourseColor(Color(0xFF13291F), Color(0xFFD6F0DF), Color(0xFF6FC28E)),
-                CourseColor(Color(0xFF112C2D), Color(0xFFD2F0EF), Color(0xFF5EC2C2)),
-                CourseColor(Color(0xFF232814), Color(0xFFE9F0C8), Color(0xFFA9BF54)),
-                CourseColor(Color(0xFF302416), Color(0xFFF7E5C8), Color(0xFFDCA85C)),
-                CourseColor(Color(0xFF1E2422), Color(0xFFDDE4DF), Color(0xFF9EACA3)),
-                CourseColor(Color(0xFF2E1A22), Color(0xFFF4DCE4), Color(0xFFD188A2)),
-            ),
-        ),
-        ScheduleTheme(
-            id = "sunset",
-            name = "海盐日落",
-            description = "暖调海风 · 珊瑚、蜜橘、沙金、玫瑰、暮紫、暖黄",
-            light = listOf(
-                CourseColor(Color(0xFFFFEEE9), Color(0xFF662418), Color(0xFFDF5E40)),
-                CourseColor(Color(0xFFFFF1E3), Color(0xFF653910), Color(0xFFD9752E)),
-                CourseColor(Color(0xFFFAF3E5), Color(0xFF51401F), Color(0xFFA9803D)),
-                CourseColor(Color(0xFFFDEDF4), Color(0xFF652A45), Color(0xFFC95E91)),
-                CourseColor(Color(0xFFF3EDFA), Color(0xFF423062), Color(0xFF7E62C2)),
-                CourseColor(Color(0xFFFFF7DB), Color(0xFF564506), Color(0xFFAA8515)),
-            ),
-            dark = listOf(
-                CourseColor(Color(0xFF351D17), Color(0xFFFFE2D9), Color(0xFFF38D75)),
-                CourseColor(Color(0xFF352315), Color(0xFFFFE8D2), Color(0xFFEEA35F)),
-                CourseColor(Color(0xFF2D281E), Color(0xFFEEE5D2), Color(0xFFC7A775)),
-                CourseColor(Color(0xFF331C28), Color(0xFFFADCE8), Color(0xFFE48FB7)),
-                CourseColor(Color(0xFF272035), Color(0xFFE9DFFA), Color(0xFFA894E0)),
-                CourseColor(Color(0xFF302A14), Color(0xFFF6EBC0), Color(0xFFD3B759)),
-            ),
-        ),
-        ScheduleTheme(
-            id = "macaron",
-            name = "马卡龙",
-            description = "轻盈甜色 · 樱花粉、柠檬、薄荷、晴空、香芋、杏奶",
-            light = listOf(
-                CourseColor(Color(0xFFFFF0F5), Color(0xFF63213B), Color(0xFFD4628F)),
-                CourseColor(Color(0xFFFFFAE3), Color(0xFF564507), Color(0xFFAE8A16)),
-                CourseColor(Color(0xFFEAF9F2), Color(0xFF104838), Color(0xFF2F9E7D)),
-                CourseColor(Color(0xFFECF5FF), Color(0xFF163A61), Color(0xFF4286DD)),
-                CourseColor(Color(0xFFF5F0FF), Color(0xFF3B2B66), Color(0xFF8269D0)),
-                CourseColor(Color(0xFFFFF2E0), Color(0xFF66380E), Color(0xFFD77A25)),
-            ),
-            dark = listOf(
-                CourseColor(Color(0xFF341E29), Color(0xFFFADDE8), Color(0xFFEB92B3)),
-                CourseColor(Color(0xFF2E2914), Color(0xFFF4EABB), Color(0xFFD7BC5F)),
-                CourseColor(Color(0xFF132D26), Color(0xFFD4F2E5), Color(0xFF6FC7AB)),
-                CourseColor(Color(0xFF16273A), Color(0xFFDBEAFF), Color(0xFF7EB1F2)),
-                CourseColor(Color(0xFF242038), Color(0xFFE5DDFA), Color(0xFFA796E3)),
-                CourseColor(Color(0xFF332214), Color(0xFFFFE5CB), Color(0xFFF1A567)),
-            ),
-        ),
-        ScheduleTheme(
-            id = "morandi",
-            name = "莫兰迪",
-            description = "低饱和灰调 · 雾蓝、鼠尾草、陶土、豆沙、灰紫、燕麦",
-            light = listOf(
-                CourseColor(Color(0xFFEEF0F2), Color(0xFF2F3A44), Color(0xFF627685)),
-                CourseColor(Color(0xFFEEF2EC), Color(0xFF344430), Color(0xFF708A67)),
-                CourseColor(Color(0xFFF6EDEA), Color(0xFF57352D), Color(0xFFA97463)),
-                CourseColor(Color(0xFFF3ECEF), Color(0xFF543442), Color(0xFF986A7D)),
-                CourseColor(Color(0xFFF1EEF6), Color(0xFF3F3457), Color(0xFF7F6E9A)),
-                CourseColor(Color(0xFFF4F0E6), Color(0xFF49402A), Color(0xFF9C875D)),
-            ),
-            dark = listOf(
-                CourseColor(Color(0xFF1C2228), Color(0xFFDEE5EB), Color(0xFF93A5B4)),
-                CourseColor(Color(0xFF1E261C), Color(0xFFDDE8D9), Color(0xFF9DB294)),
-                CourseColor(Color(0xFF2B1F1B), Color(0xFFF1DED8), Color(0xFFC99B8B)),
-                CourseColor(Color(0xFF2A1D23), Color(0xFFF0DCE4), Color(0xFFBF93A4)),
-                CourseColor(Color(0xFF23202E), Color(0xFFE7E1F2), Color(0xFFAB9CC4)),
-                CourseColor(Color(0xFF28251B), Color(0xFFEEE8D8), Color(0xFFC1B08A)),
-            ),
-        ),
-        ScheduleTheme(
-            id = "ink",
-            name = "黛青墨韵",
-            description = "东方雅色 · 黛青、竹青、赭石、胭脂、秋香、黛蓝",
-            light = listOf(
-                CourseColor(Color(0xFFEAF3F5), Color(0xFF16353D), Color(0xFF337988)),
-                CourseColor(Color(0xFFEEF3E8), Color(0xFF2D3F1D), Color(0xFF658248)),
-                CourseColor(Color(0xFFF8EEE8), Color(0xFF573220), Color(0xFFAA6F4B)),
-                CourseColor(Color(0xFFF5ECEF), Color(0xFF4E2A38), Color(0xFF945E74)),
-                CourseColor(Color(0xFFF4F0DF), Color(0xFF4B4018), Color(0xFF948037)),
-                CourseColor(Color(0xFFEFEFF5), Color(0xFF30334F), Color(0xFF696B9D)),
-            ),
-            dark = listOf(
-                CourseColor(Color(0xFF16262B), Color(0xFFD8E9ED), Color(0xFF6EA7B4)),
-                CourseColor(Color(0xFF1F2819), Color(0xFFDDE8D3), Color(0xFF95AD79)),
-                CourseColor(Color(0xFF2B2019), Color(0xFFF1DFD4), Color(0xFFCC9B7C)),
-                CourseColor(Color(0xFF2A1D23), Color(0xFFF0DBE3), Color(0xFFBC8A9E)),
-                CourseColor(Color(0xFF2A2617), Color(0xFFEFE8C9), Color(0xFFC3B069)),
-                CourseColor(Color(0xFF202130), Color(0xFFE1E3F4), Color(0xFF9C9ED0)),
+            dark = palette(
+                0xFF151912, 0xFF1D231B, 0xFFE9EDE8, 0xFFA8B6A5, 0xFF859782, 0xFF363F31,
+                0xFF77C697, 0xFF214530, 0xFFA7DCBD, 0xFF1D2F25,
+                0xFF1D371D to 0xFFCCEBD6, 0xFF3C3318 to 0xFFEEE2C9, 0xFF182A3C to 0xFFCCDCEB,
+                0xFF1B3933 to 0xFFC9EEE9, 0xFF1C193B to 0xFFD1CFE7, 0xFF3C1C18 to 0xFFE7D0CF,
+                0xFF2E371D to 0xFFE1E9CE,
             ),
         ),
     )
 
-    val default: ScheduleTheme = all.first()
+    val default: ScheduleTheme = all.first { it.id == "cobalt" }
 
     fun byId(id: String): ScheduleTheme = all.firstOrNull { it.id == id } ?: default
 }
 
 /**
- * "蓝白课表" palette: clean neutral surfaces + one cobalt blue accent.
+ * App-wide palette derived from the active theme. The tinted backgrounds, text roles, accent,
+ * switch track and pressed-state colours all follow the chosen palette so the chrome stays quiet
+ * while still belonging to the same world as the timetable.
  */
 @Immutable
 data class AppColors(
@@ -186,53 +334,39 @@ data class AppColors(
     val danger: Color,
     val dangerSoft: Color,
     val success: Color,
-    val courseColors: List<CourseColor>,
+    val schedule: SchedulePalette,
     val isDark: Boolean,
 )
 
-private val lightAppColors = AppColors(
-    background = Color(0xFFFAFAFA),
-    card = Color(0xFFFFFFFF),
-    raised = Color(0xFFF1F4F8),
-    pressed = Color(0xFFE4EAF2),
-    ink = Color(0xFF141A24),
-    inkSoft = Color(0xFF4A5666),
-    inkMuted = Color(0xFF748091),
-    hairline = Color(0xFFE4E9F0),
-    accent = Color(0xFF2563EB),
-    onAccent = Color(0xFFFFFFFF),
-    accentSoft = Color(0xFFE8F0FE),
-    accentLine = Color(0xFFC2D6FA),
-    todayTint = Color(0xFFEEF4FF),
-    nowLine = Color(0xFF2563EB),
-    danger = Color(0xFFC9372C),
-    dangerSoft = Color(0xFFFDECEA),
-    success = Color(0xFF1E8A5A),
-    courseColors = ScheduleThemes.default.light,
-    isDark = false,
-)
+private fun appColorsFrom(palette: SchedulePalette, dark: Boolean): AppColors {
+    val accent = palette.accentText
+    val danger = if (dark) Color(0xFFF08A84) else Color(0xFFC9372C)
+    return AppColors(
+        background = palette.background,
+        card = palette.surface,
+        raised = lerp(palette.background, palette.accentSoft, if (dark) 0.60f else 0.55f),
+        pressed = lerp(palette.surface, accent, if (dark) 0.18f else 0.14f),
+        ink = palette.text,
+        inkSoft = palette.textSecondary,
+        // Light-theme muted tokens are tuned for large timetable captions; lift them a little so
+        // small settings copy keeps readable contrast on the lighter global surfaces.
+        inkMuted = if (dark) palette.textMuted else lerp(palette.textMuted, palette.text, 0.32f),
+        hairline = palette.line,
+        accent = accent,
+        onAccent = if (dark) palette.background else Color.White,
+        accentSoft = palette.accentSoft,
+        accentLine = lerp(palette.accent, palette.background, 0.45f),
+        todayTint = palette.today,
+        nowLine = palette.accent,
+        danger = danger,
+        dangerSoft = lerp(palette.surface, danger, if (dark) 0.20f else 0.10f),
+        success = if (dark) Color(0xFF7FD0A3) else Color(0xFF1E8A5A),
+        schedule = palette,
+        isDark = dark,
+    )
+}
 
-private val darkAppColors = AppColors(
-    background = Color(0xFF0F1218),
-    card = Color(0xFF171C24),
-    raised = Color(0xFF1E2530),
-    pressed = Color(0xFF27313E),
-    ink = Color(0xFFEEF2F8),
-    inkSoft = Color(0xFFB8C2D0),
-    inkMuted = Color(0xFF8592A3),
-    hairline = Color(0xFF28313E),
-    accent = Color(0xFF8AB4FF),
-    onAccent = Color(0xFF0A1D3F),
-    accentSoft = Color(0xFF1A2A44),
-    accentLine = Color(0xFF35547F),
-    todayTint = Color(0xFF17263D),
-    nowLine = Color(0xFF8AB4FF),
-    danger = Color(0xFFF08A84),
-    dangerSoft = Color(0xFF3A1E1E),
-    success = Color(0xFF7FD0A3),
-    courseColors = ScheduleThemes.default.dark,
-    isDark = true,
-)
+private val lightAppColors = appColorsFrom(ScheduleThemes.default.light, dark = false)
 
 val LocalAppColors = staticCompositionLocalOf { lightAppColors }
 
@@ -254,15 +388,14 @@ fun TodayCourseTheme(
         else -> isSystemInDarkTheme()
     }
     val palette = ScheduleThemes.byId(scheduleTheme)
-    val base = if (dark) darkAppColors else lightAppColors
-    val c = base.copy(courseColors = palette.colors(dark))
+    val c = appColorsFrom(palette.palette(dark), dark)
 
     val scheme = if (dark) {
         darkColorScheme(
             primary = c.accent,
             onPrimary = c.onAccent,
             primaryVariant = c.accent,
-            onPrimaryVariant = c.accentSoft,
+            onPrimaryVariant = c.onAccent,
             error = c.danger,
             onError = Color(0xFF3B0907),
             errorContainer = c.dangerSoft,
@@ -315,7 +448,7 @@ fun TodayCourseTheme(
             primary = c.accent,
             onPrimary = c.onAccent,
             primaryVariant = c.accent,
-            onPrimaryVariant = c.accentSoft,
+            onPrimaryVariant = c.onAccent,
             error = c.danger,
             onError = Color.White,
             errorContainer = c.dangerSoft,

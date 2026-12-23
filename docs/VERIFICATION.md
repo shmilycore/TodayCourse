@@ -1,5 +1,167 @@
 # 构建与验证记录
 
+## 当前发布验证（1.0.3.0：正式版，九套全局主题与默认钴蓝主题）
+
+- 验证日期：2026-12-23
+- 版本：TodayCourse `1.0.3.0`（版本代码 `10300`；上一正式版本为 `1.0.2.4` / `10204`）
+- 本地副本：`dist/TodayCourse-1.0.3.0.apk`
+- 文件大小：30,927,724 字节
+- SHA-256：`e4fd794b7c28a5eb207bf30a863daeb5d0020e746680e9c19fe425b47ae9639b`
+- 本轮内容：汇总 `1.0.2.5.Beta` 至 `1.0.2.10.Beta` 的全部改动，包括九套全局主题、默认“钴蓝（Cobalt Blue）”与低饱和课程块配色、外观设置色条/描边/考试开关与顺序调整、更新弹窗动画与更新日志排版、退出学习通迁移、课表“晚间”分组与主题作用范围修复。版本号提升为 `1.0.3.0` / `10300`。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 35 项通过：`FormattingTest` 12、`AppStateLogicTest` 9、`UpdateLogicTest` 6、`JwcSessionTest` 3、`JwcLoginUrlTest` 3、`AutoSyncPolicyTest` 2；0 失败、0 错误（`UpdateLogicTest` 新增 `v1.0.3.0 → 10300` 映射断言） |
+| `:app:lintDebug` | 0 个错误、17 个警告（沿用既有 `UseKtx` 11、`ApplySharedPref` 4、`NewerVersionAvailable` 2） |
+| `:app:assembleRelease` | 成功；release APK 30,927,724 字节，SHA-256 `e4fd794b7c28a5eb207bf30a863daeb5d0020e746680e9c19fe425b47ae9639b` |
+| APK 签名与版本 | `apksigner verify` 通过（APK Signature Scheme v2），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`zipalign -c -P 16 -v 4` 通过；`aapt2 dump badging` 确认 `versionCode=10300`、`versionName=1.0.3.0` |
+| 正式版启动走查（Android 17，1080×2400，Release 包） | 安装 `dist/TodayCourse-1.0.3.0.apk` 后保留钴蓝浅色状态；课表正常渲染钴蓝低饱和课程块，设置摘要显示“钴蓝主题 · 浅色 · 显示教师和教室”，设置页“关于”项与页脚显示 `1.0.3.0`；外观页开关顺序为“教师和教室 → 考试 → 色条 → 描边”，下方九套主题列表正常 |
+| 主题与迁移复核（开发阶段 Release 包） | `1.0.2.8.Beta` 数据（默认晴空）升级至 `1.0.2.9.Beta` 后一次性迁移为钴蓝，手动选回晴空冷启动仍保持晴空；钴蓝浅/深色课程块与九套主题外观页已在该阶段逐页截图走查 |
+
+> 未验证项：本轮发布未改动 Rust 核心与真实教务接口，未重新做真实学号登录、真机玻璃模糊与马达触感验证；更新弹窗与关于页在正式版中的在线升级流程尚未在真机做端到端验证。
+
+## 当前开发验证（1.0.2.10.Beta：本地开发版，调整外观页开关顺序）
+
+- 验证日期：2026-12-23
+- 版本：TodayCourse `1.0.2.10.Beta`（版本代码 `10210`；未推送、未发布）
+- 本地副本：`dist/TodayCourse-1.0.2.10.Beta.apk`
+- 文件大小：30,927,732 字节
+- SHA-256：`58818a42c5d68263de822baeaec9038f24c7bbe00a8252ed7ddd34bff7fff6e4`
+- 本轮内容：外观页将“在课表中显示考试”移动到“在课表中显示教师和教室”下方，开关顺序调整为：在课表中显示教师和教室 → 在课表中显示考试 → 在课程块左侧显示色条 → 在课程块周围显示描边；各开关功能与默认关闭状态不变。版本号提升为 `1.0.2.10.Beta` / `10210`。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 35 项通过：`FormattingTest` 12、`AppStateLogicTest` 9、`UpdateLogicTest` 6、`JwcSessionTest` 3、`JwcLoginUrlTest` 3、`AutoSyncPolicyTest` 2；0 失败、0 错误（`UpdateLogicTest` 新增 `1.0.2.10.Beta → 10210` 映射断言） |
+| `:app:lintDebug` | 0 个错误、17 个警告（沿用既有 `UseKtx` 11、`ApplySharedPref` 4、`NewerVersionAvailable` 2） |
+| `:app:assembleRelease` | 成功；release APK 30,927,732 字节，SHA-256 `58818a42c5d68263de822baeaec9038f24c7bbe00a8252ed7ddd34bff7fff6e4` |
+| APK 签名与版本 | `apksigner verify` 通过（APK Signature Scheme v2），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`zipalign -c -P 16 -v 4` 通过；`aapt2 dump badging` 确认 `versionCode=10210`、`versionName=1.0.2.10.Beta` |
+| 外观页走查（Android 17，1080×2400，Release 包） | 覆盖安装 `dist/TodayCourse-1.0.2.10.Beta.apk` 后保留钴蓝浅色、教师/教室开、其余三开关关；截图确认外观页开关从上到下为“在课表中显示教师和教室 → 在课表中显示考试 → 在课程块左侧显示色条 → 在课程块周围显示描边”，下方“主题配色”九套主题显示正常 |
+| 设置页版本走查 | 设置摘要仍为“钴蓝主题 · 浅色 · 显示教师和教室”，设置页“关于”项与页脚显示 `1.0.2.10.Beta` |
+
+> 未验证项：本轮仅调整外观页开关顺序与版本号，未重新逐页走查全部主题、课表、考试与成绩页；未在真机与真实教务数据上复测。
+
+## 当前开发验证（1.0.2.9.Beta：本地开发版，新增默认钴蓝主题）
+
+- 验证日期：2026-12-23
+- 版本：TodayCourse `1.0.2.9.Beta`（版本代码 `10209`；未推送、未发布）
+- 本地副本：`dist/TodayCourse-1.0.2.9.Beta.apk`
+- 文件大小：30,927,732 字节
+- SHA-256：`252fecfa37e0ca599240ed6b38a0f77346314d92f7742ef0358d606e320c7134`
+- 本轮内容：新增并优化第九套全局主题“钴蓝（Cobalt Blue）”且设为默认。浅色页面背景 `#F3F7FF`、白色卡片、主强调 `#2563EB` / 全局强调文字 `#245FEA`、强调浅底 `#E4EEFF`；深色页面背景 `#0F1420`、卡片 `#171D2B`、强调 `#6B9BFF` / 强调文字 `#90B7FF`、强调浅底 `#1A2B48`。课程块采用冷调低饱和纸感 7 色：海蓝 `#DCEAFF`、湖水青 `#D6EEF2`、鼠尾草 `#DCEFE3`、靛蓝 `#E0E5FB`、雾紫 `#EBE3F8`、暖砂 `#F5EADB`、雾玫瑰 `#F7E3EA`，浅色统一深蓝课程文字 `#17325C`（对比度 10.18–10.73:1）；深色对应压暗底色 `#16263B` / `#142E34` / `#1A3027` / `#1F2440` / `#28233B` / `#30291F` / `#32222B`，统一浅蓝文字 `#EAF2FF`（12.46–13.56:1）。`barPalette` 改为共享 `courseInk` 并为每门课程单独配置中低饱和色条（浅色对底 3.15–3.55:1，深色对底 5.67–6.21:1）。`ScheduleThemes.default` 与 `ScheduleThemeCatalog.DefaultId` 为 `cobalt`，外观页九套主题中钴蓝排首位；`AppStateCodec` 新增 `themeCatalogVersion`，旧版本保存的默认 `sky` 在首次启动时一次性迁移为 `cobalt`，之后仍可手动选回晴空并持久化。启动窗口背景为 `#F3F7FF` / `#0F1420`；外观主题说明为“九套自然配色”；版本号为 `1.0.2.9.Beta` / `10209`。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 35 项通过：`FormattingTest` 12、`AppStateLogicTest` 9、`UpdateLogicTest` 6、`JwcSessionTest` 3、`JwcLoginUrlTest` 3、`AutoSyncPolicyTest` 2；0 失败、0 错误（`AppStateLogicTest` 更新九套主题目录、默认 `cobalt`、旧默认 `sky` 一次性迁移与版本 1 保持 `sky` 断言；`UpdateLogicTest` 新增 `1.0.2.9.Beta → 10209` 映射） |
+| `:app:lintDebug` | 0 个错误、17 个警告（沿用既有 `UseKtx` 11、`ApplySharedPref` 4、`NewerVersionAvailable` 2） |
+| `:app:assembleRelease` | 成功；release APK 30,927,732 字节，SHA-256 `252fecfa37e0ca599240ed6b38a0f77346314d92f7742ef0358d606e320c7134` |
+| APK 签名与版本 | `apksigner verify` 通过（APK Signature Scheme v2），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`zipalign -c -P 16 -v 4` 通过；`aapt2 dump badging` 确认 `versionCode=10209`、`versionName=1.0.2.9.Beta` |
+| 默认迁移与持久化（Android 17，1080×2400，Release 包） | 在保留 `1.0.2.8.Beta` 数据（已保存默认晴空）的模拟器上覆盖安装 `dist/TodayCourse-1.0.2.9.Beta.apk`，冷启动后自动切到钴蓝；设置摘要显示“钴蓝主题 · 浅色 · 显示教师和教室”，关于与页脚显示 `1.0.2.9.Beta`。随后手动选择“晴空”并冷启动，仍保持晴空深色，确认一次性迁移不会覆盖用户后续选择；最后恢复“钴蓝主题 · 浅色 · 显示教师和教室” |
+| 钴蓝浅色走查 | 全局页面底为淡冰蓝 `#F3F7FF`、卡片白、顶栏与悬浮底栏呈蓝色玻璃着色；选中底栏、当前深色/浅色分段、主按钮、开启开关为钴蓝；课表课程块呈现海蓝、湖水青、鼠尾草、靛蓝、雾紫、暖砂与雾玫瑰的低饱和纸感组合，统一深蓝文字清晰克制，色块之间柔和可辨；现在线为钴蓝 |
+| 钴蓝深色走查 | 全局深海军蓝背景 `#0F1420`、卡片 `#171D2B`、顶栏与悬浮底栏深蓝玻璃；强调文字呈浅蓝 `#90B7FF`，选中底栏与开关滑块为浅蓝；课程块以压暗的蓝青绿紫砂玫瑰色区分，统一浅蓝文字，7 色可辨且不刺眼 |
+| 外观页走查 | 主题分组说明显示“九套自然配色”，列表首位为“钴蓝 Cobalt Blue”并标注“当前”，描述“清亮钴蓝主色，蓝白界面干净直接；课程块以海蓝、湖水青、鼠尾草、靛蓝、雾紫、暖砂与雾玫瑰低饱和搭配，统一深蓝文字。”与 7 色位色条正常显示；其后仍为晨雾青、海盐蓝、竹影、燕麦米、樱粉雾、薄荷风、晴空、森呼吸 |
+
+> 未验证项：未逐套截图全部 9 套主题 × 浅/深共 18 种组合；其余八套主题沿用 1.0.2.8 的调色板与渲染路径，本轮仅做代码走查；开启“在课程块左侧显示色条”后的钴蓝专属色条仅在外观页预览色条与代码路径验证，未单独截图课表色条开启态；考试页、成绩页、登录页与弹窗沿用同一全局配色 token，未逐页截图；未在真机与真实教务数据上复测。
+
+## 当前开发验证（1.0.2.8.Beta：本地开发版，全局主题与“晚间”分组调整）
+
+- 验证日期：2026-12-23
+- 版本：TodayCourse `1.0.2.8.Beta`（版本代码 `10208`；未推送、未发布）
+- 本地副本：`dist/TodayCourse-1.0.2.8.Beta.apk`
+- 文件大小：30,927,732 字节
+- SHA-256：`1f4f850819848a6adf9625594600c8099dc15aa8e36b5056cbdf1bdcee5774c2`
+- 本轮内容：八套主题由“课表配色”升级为全局主题。`appColorsFrom(palette, dark)` 从当前 `SchedulePalette` 派生页面背景、卡片、浮起面、按压面、正文/次级/弱文字、分隔线、全局强调色、强调浅底、强调描边、今日列与现在线，驱动 `MiuixTheme` scheme 及全部页面背景、卡片、顶栏、悬浮底栏、功能开关按键与按压反馈；外观设置开关显式使用主题色轨道/滑块，主题选项增加主题化按压底色，模块卡片与开关行沿用同一按压色；默认启动窗口背景改为晴空浅色 `#F4F6FC` 与深色 `#121419`。课表页“晚间”分组移动到 17:40 之后：第 9 节（17:00–17:40）归入下午，第 10 节（19:30）起为晚间，分组留白与标签位置同步调整。版本号提升为 `1.0.2.8.Beta` / `10208`。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 35 项通过：`FormattingTest` 12、`AppStateLogicTest` 9、`UpdateLogicTest` 6、`JwcSessionTest` 3、`JwcLoginUrlTest` 3、`AutoSyncPolicyTest` 2；0 失败、0 错误（`FormattingTest` 新增 `eveningSectionStartsAfter1740` 断言第 5/10 节分组边界、第 9 节结束于 17:40 且第 10 节开始晚于 17:40；`UpdateLogicTest` 新增 `1.0.2.8.Beta → 10208` 映射；`colorIndexIsStableAndBounded` 范围改为 0..6） |
+| `:app:lintDebug` | 0 个错误、17 个警告（沿用既有 `UseKtx` 11、`ApplySharedPref` 4、`NewerVersionAvailable` 2） |
+| `:app:assembleRelease` | 成功；release APK 30,927,732 字节，SHA-256 `1f4f850819848a6adf9625594600c8099dc15aa8e36b5056cbdf1bdcee5774c2` |
+| APK 签名与版本 | `apksigner verify` 通过（APK Signature Scheme v2），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`zipalign -c -P 16 -v 4` 通过；`aapt2 dump badging` 确认 `versionCode=10208`、`versionName=1.0.2.8.Beta` |
+| 版本确认（Android 17，1080×2400，最终 Release 包） | 覆盖安装 `dist/TodayCourse-1.0.2.8.Beta.apk`（保留 1.0.2.7 数据），设置页“关于”与页脚均显示“1.0.2.8.Beta”；设置页摘要显示“晴空主题 · 浅色 · 显示教师和教室” |
+| 全局主题走查（1）晴空浅色 | 页面底为淡紫蓝 `#F4F6FC`、卡片白色；顶栏与悬浮底栏玻璃呈淡紫蓝着色；选中底栏项、主按钮、开关与主题行选中态使用晴空强调色；设置、外观、课表三页统一，无固定蓝白残留 |
+| 全局主题走查（2）樱粉雾浅色 / 深色 | 浅色：全局粉色底、白卡片、玫瑰强调色、主按钮玫瑰底白字、选中项浅玫瑰底；按住设置模块卡片出现玫瑰色按压高亮。深色：深酒红背景与卡片、浅粉强调色、选中 chip 浅粉底深字、ON 开关浅粉轨道深色滑块、OFF 开关深酒红轨道浅色滑块、悬浮底栏深色玻璃 |
+| 全局主题走查（3）燕麦米浅色、森呼吸深色 | 燕麦米浅色：暖米色全局底与顶/底栏、棕金强调色、白卡片、开关与底栏一致主题化；森呼吸深色：墨绿背景与卡片、薄荷绿强调色、顶栏与悬浮底栏呈深绿玻璃、时间轴与现在线同步为薄荷绿；浅色弱文字在米色/白色表面均清晰可读 |
+| “晚间”分组走查 | UI 层级坐标确认：下午标签 y≈1186，第 9 节“17:00–17:40”时间行 y≈1709–1756，“晚间”标签 y≈1798–1824，第 10 节“19:30–20:10”时间行 y≈1852 起；“晚间”已位于 17:40 之后、19:30 之前；各主题下分组位置一致，12 节仍一屏显示 |
+
+> 未验证项：未逐套截图全部 8 套主题 × 浅/深共 16 种组合的每个页面，其余主题（晨雾青、海盐蓝、竹影、薄荷风及其深色，以及燕麦米深色、森呼吸浅色等）均走同一 `appColorsFrom` 派生路径，仅做代码走查；考试页、成绩页、登录页、弹窗与底部半屏沿用同一 `MiuixTheme` 配色 token，未逐页截图；未在真机与真实教务数据上复测。
+
+## 当前开发验证（1.0.2.7.Beta：本地开发版，去除课表主题背板、描边与文字内边距修复）
+
+- 验证日期：2026-12-23
+- 版本：TodayCourse `1.0.2.7.Beta`（版本代码 `10207`；未推送、未发布）
+- 本地副本：`dist/TodayCourse-1.0.2.7.Beta.apk`
+- 文件大小：30,911,348 字节
+- SHA-256：`b9879986ed4c38d025019242ef4dcaa2b239e19fc86321bea1edd9909ae1c2a8`
+- 本轮内容：移除课表背后的大块主题底色，周次标题与下一节卡片恢复全局中性样式，主题色仅保留在课表卡片、日期表头、今日列、网格线、时间轴、课程块与现在线；课程描边开关统一控制包括考试块在内的全部课程块，关闭时不再绘制任何课程块描边；关闭左侧色条时课程文字左右内边距统一为 2dp；版本号提升为 `1.0.2.7.Beta` / `10207`。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 34 项通过：`AppStateLogicTest` 9、`FormattingTest` 11、`AutoSyncPolicyTest` 2、`JwcSessionTest` 3、`JwcLoginUrlTest` 3、`UpdateLogicTest` 6；0 失败、0 错误（`UpdateLogicTest` 已补充 `1.0.2.7.Beta → 10207` 映射断言） |
+| `:app:lintDebug` | 0 个错误、17 个警告（沿用既有 `UseKtx` 11、`ApplySharedPref` 4、`NewerVersionAvailable` 2） |
+| `:app:assembleRelease` | 成功；release APK 30,911,348 字节，SHA-256 `b9879986ed4c38d025019242ef4dcaa2b239e19fc86321bea1edd9909ae1c2a8` |
+| APK 签名与版本 | `apksigner verify` 通过（APK Signature Scheme v2），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`zipalign -c -P 16 -v 4` 通过；`aapt2 dump badging` 确认 `versionCode=10207`、`versionName=1.0.2.7.Beta` |
+| 版本确认（Android 17，1080×2400，最终 Release 包） | 安装 `dist/TodayCourse-1.0.2.7.Beta.apk`，关于页显示“版本 1.0.2.7.Beta”；恢复默认状态后设置摘要显示“晴空主题 · 浅色 · 显示教师和教室” |
+| 主题作用范围走查 | 晴空浅色与深色截图确认：课表背后不再有主题背板；周次标题、下一节卡片、顶栏与底部导航使用全局中性色；课表卡片、日期表头、今日列、网格线、时间轴、课程块与现在线保留主题色；深色模式下卡片与全局背景层次正常 |
+| 描边与对称走查 | 外观页切换“在课程块周围显示描边”后摘要出现/移除“课程描边”，开启时课程块显示细描边、关闭时无描边；关闭左侧色条时课程文字左右内边距均为 2dp，左右视觉对称；由于 `isExam` 已从描边条件移除，考试块同样只在开启描边时绘制描边（代码走查） |
+
+> 未验证项：模拟器示例课表不含考试数据，考试块关闭描边后的实际渲染未单独截图，本轮通过条件分支代码走查确认；未在真机与真实教务数据上复测全部八套主题组合。
+
+## 当前开发验证（1.0.2.6.Beta：本地开发版，八套课表主题重做与可选课程描边）
+
+- 验证日期：2026-12-22
+- 版本：TodayCourse `1.0.2.6.Beta`（版本代码 `10206`；未推送、未发布）
+- 本地副本：`dist/TodayCourse-1.0.2.6.Beta.apk`
+- 文件大小：30,927,732 字节
+- SHA-256：`de9df2aeb0d44dc2faf15c9d551a81b16eacd4b42b5506f93184e2f1405257ae`
+- 本轮内容：按设计稿重做八套课表主题（晨雾青 Mist Sage、海盐蓝 Sea Salt、竹影 Bamboo、燕麦米 Oat Cream、樱粉雾 Sakura Mist、薄荷风 Mint Breeze、晴空 Clear Sky、森呼吸 Forest Breath），每套包含完整浅色与深色调色板（课表底、卡片表面、正文/次级/弱文字、网格线、强调色、强调浅底、强调文字、今日列与 7 个课程色位）；主题色只作用于课表主体，顶栏、底栏与其他页面保持原蓝白界面；课程色位由 6 位扩展到 7 位；外观设置新增“在课程块周围显示描边”开关，默认关闭，开启后普通课程块显示与文字同色的细描边，考试块保留原有强调描边；版本号提升为 `1.0.2.6.Beta` / `10206`。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 34 项通过：`AppStateLogicTest` 9、`FormattingTest` 11、`AutoSyncPolicyTest` 2、`JwcSessionTest` 3、`JwcLoginUrlTest` 3、`UpdateLogicTest` 6；0 失败、0 错误。新增 `showCourseBorder` 默认 `false`、八套主题目录与 `1.0.2.6.Beta → 10206` 断言 |
+| `:app:lintDebug` | 0 个错误、17 个警告（沿用既有 `UseKtx` 11、`ApplySharedPref` 4、`NewerVersionAvailable` 2） |
+| `:app:assembleRelease` | 成功；release APK 30,927,732 字节，SHA-256 `de9df2aeb0d44dc2faf15c9d551a81b16eacd4b42b5506f93184e2f1405257ae` |
+| APK 签名与版本 | `apksigner verify` 通过（APK Signature Scheme v2），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`zipalign -c -P 16 -v 4` 通过；`aapt2 dump badging` 确认 `versionCode=10206`、`versionName=1.0.2.6.Beta` |
+| 版本与设置走查（Android 17，1080×2400，最终 Release 包） | 安装 `dist/TodayCourse-1.0.2.6.Beta.apk`，关于页显示“版本 1.0.2.6.Beta”；“设置 → 外观”显示八套主题（含英文名与 7 色位色条），当前主题预览为 7 色色条；恢复默认状态后摘要显示“晴空主题 · 浅色 · 显示教师和教室”（色条、描边、考试入课表均关闭） |
+| 八套主题浅色/深色走查 | 在模拟器逐套选择并确认摘要后截图：晨雾青、海盐蓝、竹影、燕麦米、樱粉雾、薄荷风、晴空、森呼吸的浅色与深色均正常渲染；浅色为“主题底 → 白色卡片 → 粉彩课程块”，深色为主题色压暗底与提亮课程文字；顶栏与底部导航在全部主题下保持原界面；今日表头小横线、今日列底色、网格线、下一节卡片与时间轴均随主题变化 |
+| 描边开关走查 | 关闭色条时普通课程块默认无描边；在“设置 → 外观”开启“在课程块周围显示描边”后课程块出现细描边，关闭后恢复无描边；开关状态写入本地状态并在重启后保留；考试块保留强调描边 |
+| 兼容与回退 | 旧状态缺少 `showCourseBorder` 字段时按默认 `false` 读取；旧主题 id 非法时回退“晴空”，旧 `forest` 进入新“森呼吸”；手动课程配色哈希改为 7 色位 |
+
+> 未验证项：本轮未在真机与真实多点触控设备上走查全部主题；考试块在开启“在课表中显示考试”并存在考试数据时的主题配色沿用原有强调色逻辑，本轮仅做代码走查与默认关闭状态验证。
+
+## 当前开发验证（1.0.2.5.Beta：本地开发版，更新弹窗动画、课程色条开关、退出学习通迁移与更新日志排版）
+
+- 验证日期：2026-12-22
+- 版本：TodayCourse `1.0.2.5.Beta`（版本代码 `10205`；未推送、未发布）
+- 本地副本：`dist/TodayCourse-1.0.2.5.Beta.apk`
+- 文件大小：30,911,348 字节
+- SHA-256：`a4afd6fa47dbe24715b1e2243c10fe80a915a8b656f4fac28977a823ccfea82f`
+- 本轮内容：更新弹窗使用 Miuix `OverlayDialog` + 阶段淡入滑动切换，下载进度条与百分比用弹簧/补间动画平滑显示；课程块左侧色条改为可选开关，默认关闭；关闭色条时课程块使用更明显的主题色底色，切换课表主题后配色变化清晰可见；成绩页“退出学习通”入口迁移至“设置 → 数据与隐私”并增加退出确认；更新弹窗与关于页更新日志改为统一圆点条目、固定行高和独立内容面板。课表主题改动已按用户要求退回，保持原有六套主题。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 34 项通过：`AppStateLogicTest` 9、`FormattingTest` 11、`AutoSyncPolicyTest` 2、`JwcSessionTest` 3、`JwcLoginUrlTest` 3、`UpdateLogicTest` 6；0 失败、0 错误 |
+| `:app:lintDebug` | 0 个错误、17 个警告 |
+| `:app:assembleRelease` | 成功；release APK 30,911,348 字节，SHA-256 `a4afd6fa47dbe24715b1e2243c10fe80a915a8b656f4fac28977a823ccfea82f`，v2 签名与 `zipalign -c -P 16 4` 均通过 |
+| 版本确认（Android 17 模拟器） | 安装 `dist/TodayCourse-1.0.2.5.Beta.apk`，关于页显示“当前版本 1.0.2.5.Beta / 已是最新版本” |
+| 课程色条与主题走查（Android 17，Release 包写入示例课表） | 默认 `showCourseBar=false` 时课程块无左侧竖条且底色主题更明显：晴空浅色为蓝/橙/紫/粉，切到森屿后变为绿/青/橄榄/木色且即时生效；深色模式下底色可读；在“设置 → 外观”开启色条后竖条恢复显示并回到原浅色底色；外观页保持原有六套主题 |
+| 数据与隐私入口走查 | “设置 → 数据与隐私”登录信息区显示“学习通 / 尚未登录学习通 / 退出”，未登录时退出按钮禁用；成绩页已移除“退出学习通”按钮（已登录态未实测） |
+
+> 未验证项：本轮未在真实“有新版本”清单下实际打开更新弹窗，阶段切换和进度条动画仅经过编译与代码走查（线上 `update.json` 为 `1.0.2.4`，低于本 Beta 版本）；学习通真实登录后的成绩页与退出确认流程仍需真机确认。
+
 ## 当前发布验证（1.0.2.4：正式版，修复校园网下教务登录页无法打开，已发布）
 
 - 验证日期：2026-12-22

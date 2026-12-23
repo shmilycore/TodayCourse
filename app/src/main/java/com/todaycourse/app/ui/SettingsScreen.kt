@@ -68,6 +68,7 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.SwitchDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -82,7 +83,7 @@ import top.yukonga.miuix.kmp.utils.pressable
 private enum class SettingsModule(val title: String, val caption: String) {
     Account("教务账户", "登录状态、自动同步与立即同步"),
     Term("学期与周次", "教务学年、学期与第 1 周日期"),
-    Appearance("外观", "深浅模式与课表显示"),
+    Appearance("外观", "深浅模式与全局主题"),
     Interaction("交互与触感", "马达震动与操作反馈"),
     Data("数据与隐私", "本地数据与删除管理"),
     About("关于", "版本、作者与开源说明"),
@@ -380,6 +381,7 @@ private fun moduleSummary(
     SettingsModule.Appearance -> buildString {
         append("${ScheduleThemes.byId(state.scheduleTheme).name}主题 · $themeLabel · ")
         append(if (state.showCourseDetails) "显示教师和教室" else "仅显示课程名")
+        if (state.showCourseBorder) append(" · 课程描边")
         if (state.showExamsInSchedule) append(" · 考试入课表")
     }
     SettingsModule.Interaction ->
@@ -800,15 +802,29 @@ private fun AppearanceDetail(controller: AppController) {
             onCheckedChange = { controller.setShowExamsInSchedule(it) },
         )
         CardDivider()
+        SettingSwitchRow(
+            title = "在课程块左侧显示色条",
+            detail = "为每门课程显示一条主题色竖条，默认关闭；关闭后课程块更简洁。",
+            checked = state.showCourseBar,
+            onCheckedChange = { controller.setShowCourseBar(it) },
+        )
+        CardDivider()
+        SettingSwitchRow(
+            title = "在课程块周围显示描边",
+            detail = "为课程块加一圈与文字同色的细描边，默认关闭；关闭后课程块更轻。",
+            checked = state.showCourseBorder,
+            onCheckedChange = { controller.setShowCourseBorder(it) },
+        )
+        CardDivider()
         Text(
-            text = "课表主题",
+            text = "主题配色",
             color = colors.ink,
             fontSize = 14.sp,
             lineHeight = 20.sp,
             fontWeight = FontWeight.Medium,
         )
         Text(
-            text = "六套清新配色，均按浅色与深色模式适配，并保持课程文字清晰可读。",
+            text = "九套自然配色会同步应用到所有页面背景、顶栏、悬浮底栏、开关与按压反馈，并适配浅色与深色模式。",
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
             color = colors.inkMuted,
             fontSize = 12.sp,
@@ -843,7 +859,7 @@ private fun AppearanceDetail(controller: AppController) {
                 .padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            colors.courseColors.forEach { courseColor ->
+            colors.schedule.courseColors.forEach { courseColor ->
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -872,6 +888,16 @@ private fun ScheduleThemeOption(
     val colors = AppTheme.colors
     val haptics = LocalAppHaptics.current
     val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val rowColor by animateColorAsState(
+        targetValue = when {
+            pressed -> colors.pressed
+            selected -> colors.accentSoft
+            else -> colors.background
+        },
+        animationSpec = tween(90, easing = AppMotion.EaseOut),
+        label = "scheduleThemeOptionPressed",
+    )
     val pressFeedback = remember { SinkFeedback(sinkAmount = 0.97f) }
     Row(
         modifier = Modifier
@@ -882,7 +908,7 @@ private fun ScheduleThemeOption(
                 delay = null,
             )
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) colors.accentSoft else colors.background)
+            .background(rowColor)
             .squircleBorder(
                 width = 1.dp,
                 color = if (selected) colors.accent else colors.hairline,
@@ -900,13 +926,24 @@ private fun ScheduleThemeOption(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = theme.name,
-                color = if (selected) colors.accent else colors.ink,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = theme.name,
+                    color = if (selected) colors.accent else colors.ink,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = theme.englishName,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                    color = colors.inkMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
             Text(
                 text = theme.description,
                 modifier = Modifier.padding(top = 2.dp),
@@ -1097,6 +1134,29 @@ private fun DataDetail(
                             dismissLabel = "取消",
                             destructive = true,
                             onConfirm = { controller.clearLoginInfo() },
+                        ),
+                    )
+                },
+            )
+            CardDivider()
+            DataActionRow(
+                title = "学习通",
+                detail = if (controller.hasChaoxingSession) {
+                    "已登录，成绩会话已加密保存在本机"
+                } else {
+                    "尚未登录学习通"
+                },
+                actionLabel = "退出",
+                actionEnabled = controller.hasChaoxingSession,
+                onAction = {
+                    showDialog(
+                        DialogSpec(
+                            title = "退出学习通？",
+                            summary = "将清除本机保存的学习通登录会话和已同步的学习通成绩，教务课表与成绩不受影响。",
+                            confirmLabel = "退出",
+                            dismissLabel = "取消",
+                            destructive = true,
+                            onConfirm = { controller.clearChaoxingSession() },
                         ),
                     )
                 },
@@ -1327,12 +1387,13 @@ private fun UpdateCard(controller: AppController) {
                 fontWeight = FontWeight.Medium,
             )
             if (info.changelog.isNotEmpty()) {
-                Text(
-                    text = info.changelog.take(3).joinToString("\n") { "· $it" },
-                    modifier = Modifier.padding(top = 6.dp),
-                    color = colors.inkSoft,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
+                UpdateChangelogList(
+                    changelog = info.changelog,
+                    maxItems = 3,
+                    compact = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
                 )
             }
             SecondaryActionButton(
@@ -1413,6 +1474,59 @@ private fun InfoRow(title: String, value: String, valueColor: androidx.compose.u
             lineHeight = 22.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.End,
+        )
+    }
+}
+
+@Composable
+private fun DataActionRow(
+    title: String,
+    detail: String,
+    actionLabel: String,
+    actionEnabled: Boolean,
+    onAction: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = colors.ink,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = detail,
+                modifier = Modifier.padding(top = 2.dp),
+                color = colors.inkMuted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        TextButton(
+            text = actionLabel,
+            onClick = {
+                haptics.tap()
+                onAction()
+            },
+            enabled = actionEnabled,
+            minWidth = 60.dp,
+            minHeight = 36.dp,
+            cornerRadius = 10.dp,
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            colors = ButtonDefaults.textButtonColors(
+                color = colors.dangerSoft,
+                disabledColor = colors.raised,
+                textColor = colors.danger,
+                disabledTextColor = colors.inkMuted,
+            ),
+            textStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium),
         )
     }
 }
@@ -1533,6 +1647,16 @@ private fun SettingSwitchRow(
                 haptics.tick()
                 onCheckedChange(next)
             },
+            colors = SwitchDefaults.switchColors(
+                checkedThumbColor = colors.onAccent,
+                uncheckedThumbColor = colors.ink,
+                disabledCheckedThumbColor = colors.onAccent.copy(alpha = 0.65f),
+                disabledUncheckedThumbColor = colors.inkMuted,
+                checkedTrackColor = colors.accent,
+                uncheckedTrackColor = colors.accentSoft,
+                disabledCheckedTrackColor = colors.accent.copy(alpha = 0.32f),
+                disabledUncheckedTrackColor = colors.raised.copy(alpha = 0.55f),
+            ),
             enabled = enabled,
         )
     }
