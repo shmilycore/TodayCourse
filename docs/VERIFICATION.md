@@ -19,6 +19,7 @@
 | APK 签名与版本 | `apksigner verify` 通过（APK Signature Scheme v2），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`zipalign -c -P 16 -v 4` 通过；`aapt2 dump badging` 确认 `versionCode=10300`、`versionName=1.0.3.0` |
 | 正式版启动走查（Android 17，1080×2400，Release 包） | 安装 `dist/TodayCourse-1.0.3.0.apk` 后保留钴蓝浅色状态；课表正常渲染钴蓝低饱和课程块，设置摘要显示“钴蓝主题 · 浅色 · 显示教师和教室”，设置页“关于”项与页脚显示 `1.0.3.0`；外观页开关顺序为“教师和教室 → 考试 → 色条 → 描边”，下方九套主题列表正常 |
 | 主题与迁移复核（开发阶段 Release 包） | `1.0.2.8.Beta` 数据（默认晴空）升级至 `1.0.2.9.Beta` 后一次性迁移为钴蓝，手动选回晴空冷启动仍保持晴空；钴蓝浅/深色课程块与九套主题外观页已在该阶段逐页截图走查 |
+| 双平台发布与在线清单 | Gitee Release `v1.0.3.0`（id `1500415`）与 GitHub Release `v1.0.3.0` 均已发布并上传 `TodayCourse-1.0.3.0.apk`；两侧 `main` 分支 `update.json` 均为 `versionCode=10300`、`versionName=1.0.3.0`、`size=30927724`、`sha256=e4fd794b7c28a5eb207bf30a863daeb5d0020e746680e9c19fe425b47ae9639b`；Gitee 下载 APK 实测 SHA-256 一致，GitHub Release 附件 digest 为 `sha256:e4fd794b7c28a5eb207bf30a863daeb5d0020e746680e9c19fe425b47ae9639b` |
 
 > 未验证项：本轮发布未改动 Rust 核心与真实教务接口，未重新做真实学号登录、真机玻璃模糊与马达触感验证；更新弹窗与关于页在正式版中的在线升级流程尚未在真机做端到端验证。
 
