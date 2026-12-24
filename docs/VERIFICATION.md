@@ -22,6 +22,7 @@
 | 版本与入口走查 | 安装 `dist/TodayCourse-1.0.3.1.apk` 后设置页“关于”项、页脚与关于页均显示 `1.0.3.1`；教务账户页“启动时自动登录”开关默认开启 |
 | 关于页走查 | 描述下方显示“该软件目前已更新 29 个版本（含 Beta 未推送）”，与 `CHANGELOG.md` 中 29 个版本小节一致 |
 | 外观页回归 | 开关顺序仍为“在课表中显示教师和教室 → 在课表中显示考试 → 在课程块左侧显示色条 → 在课程块周围显示描边”，钴蓝为当前主题 |
+| 双平台发布与在线清单 | Gitee Release `v1.0.3.1`（id `1508863`）与 GitHub Release `v1.0.3.1` 均已发布并上传 `TodayCourse-1.0.3.1.apk`（30,944,108 字节）；两侧 `main` 分支 `update.json` 均为 `versionCode=10301`、`versionName=1.0.3.1`、`size=30944108`、`sha256=a7ed034d9a84869cbcbdf04db59ac12b99b988f8dac343603ea1129dbde5c031`，Gitee Raw、GitHub Raw 与 jsDelivr 三处读取一致；两个下载链接均返回 200 且长度与本地包一致，GitHub Release 附件 digest 为 `sha256:a7ed034d9a84869cbcbdf04db59ac12b99b988f8dac343603ea1129dbde5c031` |
 
 > 未验证项：会话真正过期后自动弹出统一身份认证页这条分支需要等学校侧会话超时才可复现，本轮只做了代码审查与单测覆盖（`checkSession == EXPIRED` → 清会话 → `autoLoginRequest`），未在真实超时场景观察；测试过程中另发现两处既有行为（学期第 1 周仍为默认日期、示例课程按手动课程保留），未纳入本版改动。本轮未改动 Rust 核心。
 
