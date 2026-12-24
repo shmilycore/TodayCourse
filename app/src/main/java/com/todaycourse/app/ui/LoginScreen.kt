@@ -9,6 +9,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -40,6 +42,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 
@@ -65,21 +68,74 @@ private const val CAPTURE_JWC_USERNAME_JS = """
 """
 
 /**
+ * 统一身份认证默认不勾“记住我”，勾上后 CAS 会保留登录票据，下次启动可以免密静默完成登录。
+ */
+private const val KEEP_CAS_SESSION_JS = """
+(function () {
+  function tick() {
+    try {
+      var box = document.querySelector('input[name="rememberMe"]') ||
+                document.querySelector('#rememberMe');
+      if (box && !box.checked) { box.checked = true; }
+    } catch (e) {}
+  }
+  tick();
+  setTimeout(tick, 600);
+})();
+"""
+
+private val AUTH_COOKIE_PATHS = listOf("/", "/authserver/")
+
+/**
+ * 正方教务的 JSESSIONID 通常挂在 /jwglxt 或 /jsxsd 等子路径上，只查根路径会取不到，
+ * 这里把所有可能的分支都问一遍再合并。
+ */
+private val JW_COOKIE_PATHS = listOf(
+    "/", "/jwglxt/", "/jwglxt", "/jsxsd/", "/jsxsd",
+    "/xtgl/", "/sso/", "/kbcx/", "/kwgl/", "/cjcx/",
+)
+
+private fun collectJwcSession(studentId: String): JwcSession {
+    val manager = CookieManager.getInstance()
+    fun gather(host: String, paths: List<String>): String {
+        val headers = ArrayList<String?>()
+        for (path in paths) {
+            headers.add(manager.getCookie("https://$host$path"))
+            headers.add(manager.getCookie("http://$host$path"))
+        }
+        return JwcSession.mergeCookieHeaders(*headers.toTypedArray())
+    }
+    return JwcSession(
+        authCookie = gather(JwcClient.AUTH_HOST, AUTH_COOKIE_PATHS),
+        jwCookie = gather(JwcClient.JW_HOST, JW_COOKIE_PATHS),
+        studentId = studentId,
+    )
+}
+
+/**
  * School CAS login via WebView. The school's WAF runs a JavaScript challenge on non-campus
  * networks; a browser-like WebView solves it automatically and gives us the resulting cookie
  * session, which is then handed to [JwcClient] for the native data requests.
+ *
+ * [autoLogin] is the launch-time flow: the overlay opens on its own when the saved session has
+ * expired and completes silently whenever the school still remembers the account.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun LoginScreen(
     onClose: () -> Unit,
     onLoggedIn: (JwcSession) -> Boolean,
+    autoLogin: Boolean = false,
 ) {
     val colors = AppTheme.colors
     val context = LocalContext.current
     var loading by remember { mutableStateOf(true) }
     var hasSession by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
+    var currentUrl by remember { mutableStateOf("") }
+    var landedOnJwc by remember { mutableStateOf(false) }
+    var authFormVisible by remember { mutableStateOf(false) }
+    var showManualContinue by remember { mutableStateOf(false) }
     val finished = remember { booleanArrayOf(false) }
     val loginUrlLoaded = remember { booleanArrayOf(false) }
     var loginUrl by remember { mutableStateOf<String?>(null) }
@@ -93,20 +149,7 @@ fun LoginScreen(
     }
 
     val collectSession: () -> JwcSession = {
-        val manager = CookieManager.getInstance()
-        JwcSession(
-            authCookie = JwcSession.mergeCookieHeaders(
-                manager.getCookie("https://${JwcClient.AUTH_HOST}/authserver/"),
-                manager.getCookie("https://${JwcClient.AUTH_HOST}/"),
-                manager.getCookie("http://${JwcClient.AUTH_HOST}/authserver/"),
-                manager.getCookie("http://${JwcClient.AUTH_HOST}/"),
-            ),
-            jwCookie = JwcSession.mergeCookieHeaders(
-                manager.getCookie("https://${JwcClient.JW_HOST}/"),
-                manager.getCookie("http://${JwcClient.JW_HOST}/"),
-            ),
-            studentId = capturedStudentId.get(),
-        )
+        collectJwcSession(capturedStudentId.get())
     }
 
     val tryFinish: () -> Unit = {
@@ -114,7 +157,11 @@ fun LoginScreen(
             val manager = CookieManager.getInstance()
             val session = collectSession()
             if (!session.hasJwcSession()) {
-                errorText = "还没有完成教务登录，请先在学校统一身份认证页面登录。"
+                errorText = if (autoLogin) {
+                    "还没读到教务登录状态，请在这个页面完成学校统一身份认证。"
+                } else {
+                    "还没有完成教务登录，请先在学校统一身份认证页面登录。"
+                }
             } else {
                 manager.flush()
                 hasSession = true
@@ -125,6 +172,27 @@ fun LoginScreen(
                 }
             }
         }
+    }
+
+    // Fallback for pages that keep loading resources and never report onPageFinished: poll the
+    // cookie jar so a successful login is always detected within a second.
+    LaunchedEffect(webView) {
+        while (!finished[0]) {
+            delay(600)
+            val session = collectJwcSession(capturedStudentId.get())
+            if (session.hasJwcSession()) {
+                hasSession = true
+                if (landedOnJwc || isJwcAuthenticatedLanding(currentUrl)) {
+                    landedOnJwc = true
+                    tryFinish()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(12_000)
+        if (!finished[0]) showManualContinue = true
     }
 
     DisposableEffect(webView) {
@@ -141,7 +209,7 @@ fun LoginScreen(
     Scaffold(
         topBar = {
             SmallTopAppBar(
-                title = "教务登录",
+                title = if (autoLogin) "自动登录" else "教务登录",
                 color = colors.background,
                 titleColor = colors.ink,
                 navigationIcon = {
@@ -171,8 +239,13 @@ fun LoginScreen(
             Text(
                 text = when {
                     errorText.isNotBlank() -> errorText
-                    loading -> "正在打开学校统一身份认证…"
                     hasSession -> "已检测到教务登录状态，正在保存会话并同步…"
+                    authFormVisible && autoLogin ->
+                        "教务登录已过期，请在此页面重新登录；登录成功后会自动继续同步。"
+                    authFormVisible ->
+                        "请在页面中登录学校统一身份认证；登录成功后会自动读取课表、考试和成绩。"
+                    autoLogin -> "正在自动登录教务…若学校要求重新认证，请在此页面完成登录。"
+                    loading -> "正在打开学校统一身份认证…"
                     else -> "请在页面中登录学校统一身份认证；登录成功后会自动读取课表、考试和成绩。"
                 },
                 modifier = Modifier
@@ -215,27 +288,50 @@ fun LoginScreen(
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                                 loading = true
-                                if (isAuthHost(url.orEmpty()) || isJwcHost(url.orEmpty())) {
+                                val target = url.orEmpty()
+                                currentUrl = target
+                                if (isAuthHost(target) || isJwcHost(target)) {
                                     errorText = ""
+                                }
+                                if (isJwcAuthenticatedLanding(target)) {
+                                    landedOnJwc = true
                                 }
                             }
 
                             override fun onPageCommitVisible(view: WebView?, url: String?) {
                                 if (isAuthHost(url.orEmpty())) {
                                     view?.evaluateJavascript(CAPTURE_JWC_USERNAME_JS, null)
+                                    view?.evaluateJavascript(KEEP_CAS_SESSION_JS, null)
                                 }
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 loading = false
-                                val currentUrl = url.orEmpty()
-                                if (isAuthHost(currentUrl)) {
+                                val target = url.orEmpty()
+                                currentUrl = target
+                                if (isAuthHost(target)) {
                                     view?.evaluateJavascript(CAPTURE_JWC_USERNAME_JS, null)
+                                    view?.evaluateJavascript(KEEP_CAS_SESSION_JS, null)
+                                    authFormVisible = isAuthLoginPage(target)
+                                } else {
+                                    authFormVisible = false
+                                }
+                                if (isJwcAuthenticatedLanding(target)) {
+                                    landedOnJwc = true
                                 }
                                 val session = collectSession()
                                 hasSession = session.hasJwcSession()
-                                if (!finished[0] && hasSession && isJwcAuthenticatedLanding(currentUrl)) {
+                                if (!finished[0] && hasSession && landedOnJwc) {
                                     tryFinish()
+                                }
+                            }
+
+                            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                                val target = url.orEmpty()
+                                currentUrl = target
+                                if (isJwcAuthenticatedLanding(target)) {
+                                    landedOnJwc = true
+                                    if (collectSession().hasJwcSession()) tryFinish()
                                 }
                             }
 
@@ -275,6 +371,21 @@ fun LoginScreen(
                 },
             )
 
+            if (showManualContinue && !finished[0]) {
+                Text(
+                    text = "已经登录成功但页面停在这里？点这里继续",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.card)
+                        .clickable { tryFinish() }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    color = colors.accent,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
             Text(
                 text = "登录页由学校统一身份认证提供；登录会话仅在本机加密保存，不上传云端。",
                 modifier = Modifier
@@ -299,6 +410,13 @@ private fun isJwcHost(url: String): Boolean {
     if (url.isBlank()) return false
     val host = runCatching { Uri.parse(url).host }.getOrNull()?.lowercase()
     return host == JwcClient.JW_HOST
+}
+
+/** 统一身份认证的登录表单页（而不是已经跳回教务的落地页）。 */
+private fun isAuthLoginPage(url: String): Boolean {
+    if (!isAuthHost(url)) return false
+    val path = runCatching { Uri.parse(url).path }.getOrNull().orEmpty().lowercase()
+    return path.contains("login")
 }
 
 private fun isJwcAuthenticatedLanding(url: String): Boolean {

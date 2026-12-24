@@ -588,6 +588,18 @@ private fun AccountDetail(
                 enabled = !syncing,
             )
             CardDivider()
+            SettingSwitchRow(
+                title = "启动时自动登录",
+                detail = if (controller.hasJwcAccount) {
+                    "每次打开应用都检查一次教务登录状态；会话失效时自动打开统一身份认证页，学校仍保留登录状态就会静默完成。"
+                } else {
+                    "登录教务后生效：每次打开应用都会自动检查并续上教务登录状态。"
+                },
+                checked = state.autoLoginEnabled,
+                onCheckedChange = { controller.setAutoLogin(it) },
+                enabled = !syncing,
+            )
+            CardDivider()
             PrimaryActionButton(
                 text = if (syncing) "正在同步…" else "登录并同步",
                 onClick = onOpenLogin,
@@ -613,7 +625,7 @@ private fun AccountDetail(
                 )
             }
             Text(
-                text = "同步只会把数据写进本机，不经过第三方服务器，也不会上传到云端。开启自动同步后，会在打开应用或回到前台且距上次同步超过 30 分钟时访问教务系统；教务登录会话过期后需要重新登录。",
+                text = "同步只会把数据写进本机，不经过第三方服务器，也不会上传到云端。开启自动同步后，会在打开应用或回到前台且距上次同步超过 30 分钟时访问教务系统；开启启动时自动登录后，打开应用会先检查教务登录状态，失效时自动进入统一身份认证页续登录。",
                 modifier = Modifier.padding(start = 4.dp, top = 10.dp),
                 color = colors.inkMuted,
                 fontSize = 12.sp,
@@ -1221,6 +1233,13 @@ private fun AboutDetail(controller: AppController) {
             color = colors.inkSoft,
             fontSize = 13.sp,
             lineHeight = 20.sp,
+        )
+        Text(
+            text = "该软件目前已更新 $ReleasedVersionCount 个版本（含 Beta 未推送）",
+            modifier = Modifier.padding(top = 4.dp),
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
         )
 
         CardDivider()

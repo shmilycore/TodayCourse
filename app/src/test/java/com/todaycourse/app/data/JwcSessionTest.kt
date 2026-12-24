@@ -27,6 +27,14 @@ class JwcSessionTest {
     }
 
     @Test
+    fun acceptsAlternateJwcSessionCookieNames() {
+        assertTrue(JwcSession(jwCookie = "jwSessionId=abc123").hasJwcSession())
+        assertTrue(JwcSession(jwCookie = "JWT=token-value").hasJwcSession())
+        assertFalse(JwcSession(jwCookie = "JSESSIONID=").hasJwcSession())
+        assertFalse(JwcSession(jwCookie = "route=node-1").hasJwcSession())
+    }
+
+    @Test
     fun mergesHttpAndHttpsCookiesWithoutDuplicates() {
         val merged = JwcSession.mergeCookieHeaders(
             "JSESSIONID=old; route=a",

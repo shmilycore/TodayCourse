@@ -29,6 +29,9 @@ data class SyncPayload(
 
 class JwcException(message: String) : Exception(message)
 
+/** 保存的教务会话当前是否还能用；网络异常单独区分，避免误判为过期。 */
+enum class JwcSessionState { ALIVE, EXPIRED, UNKNOWN }
+
 /**
  * Talks only to the two school hosts used for the LZPU JWC sync:
  * `authserver.lzzy.net` (CAS login) and `zfjw.lzzy.net` (schedule / exams / grades).
@@ -56,6 +59,40 @@ class JwcClient {
         cookies.seed(AUTH_HOST, session.authCookie)
         cookies.seed(JW_HOST, session.jwCookie)
         return fetchPayload(cookies, academicYear, autumn)
+    }
+
+    /**
+     * 打开教务首页探测会话：被重定向回统一身份认证或返回登录页即视为过期。
+     * 只发一个请求，用于每次启动应用时决定是否需要自动重新登录。
+     */
+    fun checkSession(session: JwcSession): JwcSessionState {
+        if (!session.hasJwcSession()) return JwcSessionState.EXPIRED
+        val cookies = SessionCookies()
+        cookies.seed(AUTH_HOST, session.authCookie)
+        cookies.seed(JW_HOST, session.jwCookie)
+        return try {
+            val result = execute(
+                "$JW_ORIGIN/jwglxt/xtgl/index_initMenu.html".toHttpUrl(),
+                "GET", null, cookies, "$JW_ORIGIN/", emptyMap(),
+            )
+            val body = result.body
+            when {
+                result.finalUrl.contains(AUTH_HOST, ignoreCase = true) -> JwcSessionState.EXPIRED
+                body.contains("authserver/login", ignoreCase = true) -> JwcSessionState.EXPIRED
+                body.contains("统一身份认证") -> JwcSessionState.EXPIRED
+                body.isBlank() -> JwcSessionState.UNKNOWN
+                else -> JwcSessionState.ALIVE
+            }
+        } catch (e: JwcException) {
+            val message = e.message.orEmpty()
+            if (message.contains("重新登录") || message.contains("失效")) {
+                JwcSessionState.EXPIRED
+            } else {
+                JwcSessionState.UNKNOWN
+            }
+        } catch (e: Exception) {
+            JwcSessionState.UNKNOWN
+        }
     }
 
     private fun fetchPayload(

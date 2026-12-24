@@ -112,6 +112,17 @@ class AppController(context: Context) {
         savedSyncNotice = null
     }
 
+    /**
+     * Set when the saved JWC session is no longer valid. The root screen watches this and opens
+     * the login overlay by itself, so the user never has to hunt for the "登录并同步" button.
+     */
+    var autoLoginRequest by mutableStateOf(false)
+        private set
+
+    fun consumeAutoLoginRequest() {
+        autoLoginRequest = false
+    }
+
     /** Update check / download state shared by the About page and the Miuix update dialog. */
     var updateState by mutableStateOf(UpdateUiState())
         private set
@@ -246,6 +257,11 @@ class AppController(context: Context) {
         if (state.autoSyncEnabled == enabled) return
         persist(state.copy(autoSyncEnabled = enabled))
         if (enabled) maybeAutoSync()
+    }
+
+    fun setAutoLogin(enabled: Boolean) {
+        if (state.autoLoginEnabled == enabled) return
+        persist(state.copy(autoLoginEnabled = enabled))
     }
 
     /** Motor feedback is opt-in and stays off until the user turns it on in settings. */
@@ -741,7 +757,8 @@ class AppController(context: Context) {
                 secureStore.clearJwcSession()
                 hasJwcSession = false
                 savedStudentId = ""
-                recordFailure("教务登录会话已过期，请重新登录。")
+                autoLoginRequest = state.autoLoginEnabled
+                recordFailure("教务登录会话已过期，正在重新登录。")
             } else {
                 applySessionPayload(payload)
             }
@@ -798,6 +815,26 @@ class AppController(context: Context) {
                 )
             ) return@launch
             syncSaved()
+        }
+    }
+
+    /**
+     * Runs once per app launch. The saved JWC session is probed with a single request; when the
+     * school has already dropped it, [autoLoginRequest] is raised so the root screen opens the
+     * login overlay on its own. If the school still remembers the account, that overlay finishes
+     * silently — no tapping "登录并同步" and typing the password again.
+     */
+    fun ensureLaunchSession() {
+        if (!state.autoLoginEnabled) return
+        if (syncing) return
+        val session = secureStore.readJwcSession() ?: return
+        appScope.launch {
+            val probe = withContext(Dispatchers.IO) { jwcClient.checkSession(session) }
+            if (probe == JwcSessionState.EXPIRED) {
+                secureStore.clearJwcSession()
+                hasJwcSession = false
+                autoLoginRequest = true
+            }
         }
     }
 

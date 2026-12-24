@@ -1,6 +1,31 @@
 # 构建与验证记录
 
-## 当前发布验证（1.0.3.0：正式版，九套全局主题与默认钴蓝主题）
+## 当前发布验证（1.0.3.1：正式版，修复教务登录卡死与启动自动续登录）
+
+- 验证日期：2026-12-24
+- 版本：TodayCourse `1.0.3.1`（版本代码 `10301`；上一正式版本为 `1.0.3.0`）
+- 本地副本：`dist/TodayCourse-1.0.3.1.apk`
+- 文件大小：30,944,108 字节
+- SHA-256：`a7ed034d9a84869cbcbdf04db59ac12b99b988f8dac343603ea1129dbde5c031`
+- 本轮内容：①修复教务登录成功后仍卡在登录页——正方教务的会话 Cookie 多挂在 `/jwglxt`、`/jsxsd` 等子路径，原先只读根路径导致会话读取不到、`hasJwcSession()` 恒为 false；现改为遍历认证与教务各分支路径（http/https 各问一遍再合并）采集 Cookie，并兼容 `jwSessionId`、`JWT`、`SESSION` 等非 `JSESSIONID` 命名，登录页新增 600 ms 会话轮询、`doUpdateVisitedHistory` 跳转监听与 12 秒后的“已经登录成功？点这里继续”兜底入口，登录时自动勾选统一身份认证的“记住我”。②新增启动自动续登录：`ensureLaunchSession()` 在冷启动时用已存会话请求 `index_initMenu`，会话有效则静默继续、失效则清会话并自动打开统一身份认证页；同步过程中发现会话过期同样自动进入重新登录；设置页“教务账户”新增“启动时自动登录”开关（默认开启，存于 `AppState.autoLoginEnabled`）。③关于页新增“该软件目前已更新 29 个版本（含 Beta 未推送）”，计数存于新建的 `ui/ReleaseInfo.kt`（`ReleasedVersionCount`），每发一版加一。版本号提升为 `1.0.3.1` / `10301`。
+
+验证结果：
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` | 36 项通过：`FormattingTest` 12、`AppStateLogicTest` 9、`UpdateLogicTest` 6、`JwcSessionTest` 4、`JwcLoginUrlTest` 3、`AutoSyncPolicyTest` 2；0 失败、0 错误（`JwcSessionTest` 新增 `acceptsAlternateJwcSessionCookieNames`，`UpdateLogicTest` 新增 `1.0.3.1 → 10301` 映射断言） |
+| `:app:lintDebug` | 0 个错误、18 个警告（`UseKtx` 12、`ApplySharedPref` 4、`NewerVersionAvailable` 2）；较上一版多出的 1 条为 `LoginScreen` 中 `Uri.parse` 的 KTX 建议，属为容忍畸形 URL 而保留 `runCatching` 的既有写法 |
+| `:app:assembleRelease` | 成功；release APK 30,944,108 字节，SHA-256 `a7ed034d9a84869cbcbdf04db59ac12b99b988f8dac343603ea1129dbde5c031` |
+| APK 签名与版本 | `apksigner verify` 通过（APK Signature Scheme v2），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`；`zipalign -c -v 4` 通过；`aapt2 dump badging` 确认 `versionCode=10301`、`versionName=1.0.3.1` |
+| 真实学号登录验证（Android 17，1080×2400，Release 包） | 在应用内 WebView 输入真实学号与密码提交后，应用约 1 秒内自行识别到教务会话、关闭登录页并开始同步，未停在“正在打开学校统一身份认证…”的已登录页面；结果为课表 54 门、考试 3 场，登录状态显示“已登录 · 学号” |
+| 启动自动登录验证 | 同步完成后 `am force-stop` 强杀再冷启动，应用保持“已登录”状态，没有弹出登录页、也不需要手动点“登录并同步”；`logcat` 无 `FATAL` |
+| 版本与入口走查 | 安装 `dist/TodayCourse-1.0.3.1.apk` 后设置页“关于”项、页脚与关于页均显示 `1.0.3.1`；教务账户页“启动时自动登录”开关默认开启 |
+| 关于页走查 | 描述下方显示“该软件目前已更新 29 个版本（含 Beta 未推送）”，与 `CHANGELOG.md` 中 29 个版本小节一致 |
+| 外观页回归 | 开关顺序仍为“在课表中显示教师和教室 → 在课表中显示考试 → 在课程块左侧显示色条 → 在课程块周围显示描边”，钴蓝为当前主题 |
+
+> 未验证项：会话真正过期后自动弹出统一身份认证页这条分支需要等学校侧会话超时才可复现，本轮只做了代码审查与单测覆盖（`checkSession == EXPIRED` → 清会话 → `autoLoginRequest`），未在真实超时场景观察；测试过程中另发现两处既有行为（学期第 1 周仍为默认日期、示例课程按手动课程保留），未纳入本版改动。本轮未改动 Rust 核心。
+
+## 历史发布验证（1.0.3.0：正式版，九套全局主题与默认钴蓝主题）
 
 - 验证日期：2026-12-23
 - 版本：TodayCourse `1.0.3.0`（版本代码 `10300`；上一正式版本为 `1.0.2.4` / `10204`）

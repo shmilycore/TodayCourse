@@ -117,6 +117,7 @@ private fun TodayCourseRoot(controller: AppController) {
 
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var showLogin by rememberSaveable { mutableStateOf(false) }
+    var loginAuto by remember { mutableStateOf(false) }
     var showChaoxingLogin by rememberSaveable { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<DialogSpec?>(null) }
 
@@ -164,6 +165,7 @@ private fun TodayCourseRoot(controller: AppController) {
             ).coerceIn(0f, 1f)
             showLogin = false
             showChaoxingLogin = false
+            loginAuto = false
             scope.launch {
                 overlayEnter.snapTo(1f)
                 backGesture.snapTo(0f)
@@ -290,8 +292,20 @@ private fun TodayCourseRoot(controller: AppController) {
     }
 
     LaunchedEffect(Unit) {
+        controller.ensureLaunchSession()
         controller.maybeAutoSync()
         controller.maybeAutoCheckUpdate()
+    }
+
+    // The controller raises this when the saved JWC session died; open the login overlay without
+    // waiting for a tap, so every launch re-authenticates by itself.
+    val autoLoginRequest = controller.autoLoginRequest
+    LaunchedEffect(autoLoginRequest) {
+        if (autoLoginRequest) {
+            loginAuto = true
+            showLogin = true
+            controller.consumeAutoLoginRequest()
+        }
     }
 
     // Ask about teacher/classroom details only after a timetable sync actually succeeds.
@@ -570,10 +584,12 @@ private fun TodayCourseRoot(controller: AppController) {
             ) {
                 when (shownOverlay) {
                     RootOverlay.Login -> LoginScreen(
+                        autoLogin = loginAuto,
                         onClose = requestCloseOverlay,
                         onLoggedIn = { session ->
                             val saved = controller.saveJwcSession(session)
                             if (saved) {
+                                loginAuto = false
                                 requestCloseOverlay()
                                 controller.startSavedSync()
                             }
