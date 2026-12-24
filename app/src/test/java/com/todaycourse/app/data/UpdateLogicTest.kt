@@ -54,6 +54,7 @@ class UpdateLogicTest {
         assertEquals(10210, UpdateVersion.versionCodeFromTag("1.0.2.10.Beta"))
         assertEquals(10300, UpdateVersion.versionCodeFromTag("v1.0.3.0"))
         assertEquals(10301, UpdateVersion.versionCodeFromTag("1.0.3.1"))
+        assertEquals(10302, UpdateVersion.versionCodeFromTag("v1.0.3.2"))
         assertEquals(null, UpdateVersion.versionCodeFromTag("latest"))
         assertEquals(null, UpdateVersion.versionCodeFromTag("v1.0"))
     }

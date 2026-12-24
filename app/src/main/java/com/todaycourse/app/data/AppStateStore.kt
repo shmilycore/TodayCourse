@@ -28,6 +28,12 @@ data class AppState(
     val exams: List<Exam> = emptyList(),
     val grades: List<Grade> = emptyList(),
     val termStart: String = "",
+    val termStartSource: String = "local",
+    val jwcClockYear: Int = 0,
+    val jwcClockAutumn: Boolean = true,
+    val jwcClockWeek: Int = 0,
+    val jwcTermStart: String = "",
+    val jwcFirstWeekEnd: String = "",
     val termYear: Int = 0,
     val termAutumn: Boolean = true,
     val themeMode: String = "system",
@@ -71,6 +77,12 @@ object AppStateCodec {
         root.put("exams", JSONArray().apply { state.exams.forEach { put(it.toJson()) } })
         root.put("grades", JSONArray().apply { state.grades.forEach { put(it.toJson()) } })
         root.put("termStart", state.termStart)
+        root.put("termStartSource", state.termStartSource)
+        root.put("jwcClockYear", state.jwcClockYear)
+        root.put("jwcClockAutumn", state.jwcClockAutumn)
+        root.put("jwcClockWeek", state.jwcClockWeek)
+        root.put("jwcTermStart", state.jwcTermStart)
+        root.put("jwcFirstWeekEnd", state.jwcFirstWeekEnd)
         root.put("termYear", state.termYear)
         root.put("termAutumn", state.termAutumn)
         root.put("themeMode", state.themeMode)
@@ -103,6 +115,12 @@ object AppStateCodec {
             exams = root.optJSONArray("exams").toExams(),
             grades = root.optJSONArray("grades").toGrades(),
             termStart = root.optString("termStart"),
+            termStartSource = root.optString("termStartSource", "local"),
+            jwcClockYear = root.optInt("jwcClockYear", 0),
+            jwcClockAutumn = root.optBoolean("jwcClockAutumn", true),
+            jwcClockWeek = root.optInt("jwcClockWeek", 0),
+            jwcTermStart = root.optString("jwcTermStart"),
+            jwcFirstWeekEnd = root.optString("jwcFirstWeekEnd"),
             termYear = root.optInt("termYear", 0),
             termAutumn = root.optBoolean("termAutumn", true),
             themeMode = root.optString("themeMode", "system").let {

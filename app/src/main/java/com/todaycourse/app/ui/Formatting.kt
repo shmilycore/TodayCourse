@@ -148,6 +148,17 @@ fun weekPageForMonday(
     return weekOffset.coerceIn(0L, (safePages - 1).toLong()).toInt()
 }
 
+/** 1-based week number that contains [todayIso] for the given week-1 Monday; 0 or less means before week 1. */
+fun weekNumberFor(todayIso: String, termStart: String): Int {
+    val today = runCatching { LocalDate.parse(todayIso) }.getOrNull() ?: return 0
+    val base = runCatching { LocalDate.parse(termStart) }.getOrNull() ?: return 0
+    // 教务给的第 1 周可能从周中开始（例如 9 月 3 日周四），开学前那几天不算任何一周。
+    if (today < base) return 0
+    val todayMonday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+    val baseMonday = base.minusDays((base.dayOfWeek.value - 1).toLong())
+    return (ChronoUnit.DAYS.between(baseMonday, todayMonday) / 7).toInt() + 1
+}
+
 fun examTimeRange(exam: Exam): String {
     return when {
         exam.startTime.isNotBlank() && exam.endTime.isNotBlank() -> "${exam.startTime}–${exam.endTime}"

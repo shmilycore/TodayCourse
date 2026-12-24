@@ -720,7 +720,7 @@ private fun TermDetail(controller: AppController) {
 
         CardDivider()
         Text(
-            text = "第 1 周周一",
+            text = "第 1 周起始",
             color = colors.inkMuted,
             fontSize = 12.sp,
             lineHeight = 18.sp,
@@ -732,6 +732,30 @@ private fun TermDetail(controller: AppController) {
             fontSize = 17.sp,
             lineHeight = 24.sp,
             fontWeight = FontWeight.Medium,
+        )
+        val todayWeek = weekNumberFor(java.time.LocalDate.now().toString(), state.termStart)
+        Text(
+            text = if (todayWeek >= 1) "今天是第 $todayWeek 周" else "今天在第 1 周之前",
+            modifier = Modifier.padding(top = 2.dp),
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        Text(
+            text = if (state.termStartSource == "jwc") {
+                val range = if (state.jwcFirstWeekEnd.isNotBlank()) {
+                    " ${formatWeekRange(state.termStart, state.jwcFirstWeekEnd)}"
+                } else {
+                    ""
+                }
+                "教务课表：第 1 周$range · 当前第 ${state.jwcClockWeek} 周"
+            } else {
+                "第 1 周为本地推算，登录并同步教务后会按教务课表自动校准"
+            },
+            modifier = Modifier.padding(top = 2.dp),
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
         )
         Row(
             modifier = Modifier

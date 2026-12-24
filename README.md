@@ -9,11 +9,11 @@
 应用只实现三件事：**课表、考试、成绩**，外加登录、设置与本地数据管理。没有云端账号、统计埋点或用户数据上传；唯一的非教务网络访问是读取公开的版本清单与更新安装包。
 
 - 包名：`com.todaycourse.app`
-- 版本：`1.0.3.1`（版本代码 `10301`；当前正式版）
+- 版本：`1.0.3.2`（版本代码 `10302`；当前正式版）
 - 支持系统：Android 11（API 30）至 Android 17（API 37）
 - 原生架构：`arm64-v8a`、`armeabi-v7a`、`x86_64`
 - 代码仓库：GitHub `shmilycore/TodayCourse`；Gitee 镜像 `starrycore/today-course`（应用更新优先从 Gitee 读取）
-- 已发布标签：`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`、`v1.0.2.1`、`v1.0.2.2`、`v1.0.2.3`、`v1.0.2.4`、`v1.0.3.0`、`v1.0.3.1`（`1.0.0.2.Beta` 至 `1.0.0.7.Beta`、`1.0.1.4.Beta` 至 `1.0.1.14.Beta` 以及 `1.0.2.1.Beta`、`1.0.2.3.Beta`、`1.0.2.5.Beta`、`1.0.2.6.Beta`、`1.0.2.7.Beta`、`1.0.2.8.Beta`、`1.0.2.9.Beta`、`1.0.2.10.Beta` 为未发布的本地开发版本）
+- 已发布标签：`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`、`v1.0.2.1`、`v1.0.2.2`、`v1.0.2.3`、`v1.0.2.4`、`v1.0.3.0`、`v1.0.3.1`、`v1.0.3.2`（`1.0.0.2.Beta` 至 `1.0.0.7.Beta`、`1.0.1.4.Beta` 至 `1.0.1.14.Beta` 以及 `1.0.2.1.Beta`、`1.0.2.3.Beta`、`1.0.2.5.Beta`、`1.0.2.6.Beta`、`1.0.2.7.Beta`、`1.0.2.8.Beta`、`1.0.2.9.Beta`、`1.0.2.10.Beta` 为未发布的本地开发版本）
 
 ## 功能
 
@@ -105,10 +105,10 @@ AppStateStore  SecureStore       JwcClient          NativeCore（JNI）
 
 ## 安装
 
-从 GitHub 发布页（或本地 `dist/` 目录）取得 `TodayCourse-1.0.3.1.apk`，传到 Android 手机后安装，或使用 adb：
+从 GitHub 发布页（或本地 `dist/` 目录）取得 `TodayCourse-1.0.3.2.apk`，传到 Android 手机后安装，或使用 adb：
 
 ```bash
-adb install -r dist/TodayCourse-1.0.3.1.apk
+adb install -r dist/TodayCourse-1.0.3.2.apk
 ```
 
 首次打开进入课表。到“设置 → 教务账户”或空态页的“从教务同步”，在应用内的学校统一身份认证页面登录，即可拉取当前学期数据；应用不提供手动添加或编辑课程。
@@ -159,8 +159,8 @@ export ANDROID_HOME=/path/to/android-sdk
 
 - 调试版 APK：`app/build/outputs/apk/debug/app-debug.apk`（未签名或使用调试签名，仅用于开发）。
 - 发布版 APK：`app/build/outputs/apk/release/app-release.apk`。签名配置来自环境变量 `TODAYCOURSE_KEYSTORE_FILE`、`TODAYCOURSE_KEYSTORE_PASSWORD`、`TODAYCOURSE_KEY_ALIAS`、`TODAYCOURSE_KEY_PASSWORD`，或复制 `keystore.properties.example` 为 `keystore.properties` 后填写；两者都没有时产出未签名包。
-- 单元测试：`app/src/test` 共 36 个 JVM 测试（状态逻辑 9 个、格式与校验 12 个、自动同步策略 2 个、教务会话编码与 Cookie 合并 4 个、教务登录地址协议选择 3 个、更新版本比较、24 小时节流、清单源顺序与下载进度计算 6 个）。
-- 静态检查：`lintDebug` 为 0 个错误、17 个警告（包含 `SecureStore` 刻意使用同步 `commit()` 的提示与依赖版本提示；警告基线随之记录）。
+- 单元测试：`app/src/test` 共 40 个 JVM 测试（状态逻辑 9 个、格式与校验 12 个、自动同步策略 2 个、教务会话编码与 Cookie 合并 4 个、教务登录地址协议选择 3 个、教务周次表解析 4 个、更新版本比较、24 小时节流、清单源顺序与下载进度计算 6 个）。
+- 静态检查：`lintDebug` 为 0 个错误、18 个警告（包含 `SecureStore` 刻意使用同步 `commit()` 的提示与依赖版本提示；警告基线随之记录）。
 - 一键本地持续集成：`scripts/ci.sh`（与 GitHub Actions 相同的检查顺序；只跑 Rust 可加 `--rust-only`）。
 - 发布新版本时：构建并签名 release APK，分别上传到 Gitee Releases（`starrycore/today-course`）与 GitHub Releases（`shmilycore/TodayCourse`，附件名与 `dist/` 一致），然后运行 `scripts/generate-update-manifest.sh dist/TodayCourse-<versionName>.apk <versionCode> <versionName>` 生成 `update.json`（默认把 Gitee 下载地址放在 `apkUrls` 第一位；设 `GITEE_REPO=none` 可只发布 GitHub 地址），再把 `update.json` 与代码同步推送到 Gitee 的 `main`（或 `master`）分支和 GitHub `main`；应用更新检查会优先读取 Gitee。
 
@@ -180,27 +180,27 @@ keytool -genkeypair -v -keystore release/todaycourse-release.jks \
 | 项目 | 结果 |
 | --- | --- |
 | Rust 单元测试 | 17 项通过 |
-| Kotlin JVM 单元测试 | 36 项通过（9 + 2 + 4 + 3 + 6 + 12） |
+| Kotlin JVM 单元测试 | 40 项通过（9 + 2 + 4 + 3 + 4 + 6 + 12） |
 | `cargo fmt --check` 与 `cargo clippy -D warnings` | 通过 |
 | `lintDebug` | 0 个错误、18 个警告 |
-| `assembleDebug` / `assembleRelease` | 均成功；正式版 `1.0.3.1` release APK 为 30,944,108 字节，SHA-256 `a7ed034d9a84869cbcbdf04db59ac12b99b988f8dac343603ea1129dbde5c031` |
+| `assembleDebug` / `assembleRelease` | 均成功；正式版 `1.0.3.2` release APK 为 30,960,492 字节，SHA-256 `2ebb1bb32f086c7aa2f66ee8a28d697f762c77f6c1259ea1088ac0b16a78d34d` |
 | APK 签名校验 | `apksigner verify` 通过（v2 方案），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407` |
 | 原生库对齐 | 三个 ABI 的 `libtodaycourse_core.so` 加载段对齐均为 `0x4000`，APK `zipalign -c -P 16 4` 通过 |
-| 清单与权限 | 包名 `com.todaycourse.app`，版本 `1.0.3.1`（版本代码 `10301`），minSdk 30，targetSdk 37，`INTERNET` + `REQUEST_INSTALL_PACKAGES`（及 AndroidX 内部权限），`FileProvider` `exported=false`、authority `com.todaycourse.app.fileprovider`，已声明 `enableOnBackInvokedCallback="true"` |
+| 清单与权限 | 包名 `com.todaycourse.app`，版本 `1.0.3.2`（版本代码 `10302`），minSdk 30，targetSdk 37，`INTERNET` + `REQUEST_INSTALL_PACKAGES`（及 AndroidX 内部权限），`FileProvider` `exported=false`、authority `com.todaycourse.app.fileprovider`，已声明 `enableOnBackInvokedCallback="true"` |
 | 代码来源 | `app/src` 与 `rust-core/src` 中无参考应用包名或代码引用；未复用参考 APK 的代码与资源 |
 
-> 上表记录 `1.0.3.1` 正式版的构建结果；该版本修复教务登录成功后仍卡在登录页的问题（Cookie 分支路径采集、会话轮询与手动兜底），新增每次启动自动续登录与“启动时自动登录”开关，并在关于页显示已更新版本总数。Android 17 模拟器已安装正式版 release APK，用真实学号走通统一身份认证登录、自动收尾同步（54 门课、3 场考试）、强杀重启后仍保持登录，设置页与关于页版本号显示 `1.0.3.1`。完整验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+> 上表记录 `1.0.3.2` 正式版的构建结果；该版本把学期周次改为直接读教务“按周次课表”页给出的周次日期表（第 1 周以教务的起始日为准，例如 2026 秋季为 9 月 3 日），修好切换学期后周次错位与启动自动登录失效两个问题，设置页“学期与周次”新增“第 1 周起始”与教务来源说明。Android 17 模拟器已安装正式版 release APK，用真实学号同步 54 门课与 3 场考试后显示“第 1 周 9月3日 周四 / 今天是第 17 周 / 教务课表：第 1 周 9月3日 – 9月6日 · 当前第 17 周”，切春季回落到本地 3 月 1 日、切回秋季恢复教务日期。完整验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
 ### 已知限制与未验证项
 
-- **验证范围**：`1.0.2.0` 在 Android 17（API 37）模拟器上完成课表、考试、成绩、设置与关于页的主流程走查（含切周手势与箭头、考试页点击与左右滑动切换、设置二级页进出、周标题位置像素测量等）；`1.0.2.1` 在 Android 11–17 模拟器上验证了学习通登录页与“验证码登录”子页显示正常（Android 11 另以 release 包复测）；`1.0.2.2` 在 Android 11 与 Android 17 模拟器上验证了教务 WebView 能通过校外网络页面校验并显示统一身份认证表单（Android 17 以 release 包复测）；`1.0.2.3` 在 Android 17 模拟器上安装启动正式版 APK 并确认关于页显示 `1.0.2.3`，后台下载入口、后台下载中弹窗、关于页状态与强杀重启任务恢复由同代码的 `1.0.2.3.Beta` / 临时测试包验证；`1.0.2.4` 在 Android 17 模拟器上以正式版 APK 分别配置公网 DNS（`223.5.5.5,119.29.29.29`）与校园内部 DNS（`10.88.87.88,10.88.87.89`）验证教务登录页：前者加载 HTTPS 统一身份认证页，后者自动切换 HTTP 并加载校内“柳州职业技术学院”登录页，同时确认关于页显示 `1.0.2.4`；`1.0.3.0` 汇总 `1.0.2.5.Beta` 至 `1.0.2.10.Beta` 的改动，开发阶段已在 Android 17 模拟器走查九套全局主题浅/深色、钴蓝课程配色、旧默认晴空迁移为钴蓝、外观页开关顺序与考试页/成绩页改动，发布前又以正式版 APK 确认钴蓝浅色课表、外观页开关顺序、设置页与页脚显示 `1.0.3.0` 正常；`1.0.3.1` 在 Android 17 模拟器上以正式版 APK 用真实学号走通统一身份认证登录（登录页自动识别会话并收尾，不再停在已登录页面），同步 54 门课与 3 场考试，强杀重启后仍保持登录、无需手动点“登录并同步”，设置页与关于页显示 `1.0.3.1`。真实学号登录学习通、真机上的玻璃模糊与马达触感仍需安装后确认。
+- **验证范围**：`1.0.2.0` 在 Android 17（API 37）模拟器上完成课表、考试、成绩、设置与关于页的主流程走查（含切周手势与箭头、考试页点击与左右滑动切换、设置二级页进出、周标题位置像素测量等）；`1.0.2.1` 在 Android 11–17 模拟器上验证了学习通登录页与“验证码登录”子页显示正常（Android 11 另以 release 包复测）；`1.0.2.2` 在 Android 11 与 Android 17 模拟器上验证了教务 WebView 能通过校外网络页面校验并显示统一身份认证表单（Android 17 以 release 包复测）；`1.0.2.3` 在 Android 17 模拟器上安装启动正式版 APK 并确认关于页显示 `1.0.2.3`，后台下载入口、后台下载中弹窗、关于页状态与强杀重启任务恢复由同代码的 `1.0.2.3.Beta` / 临时测试包验证；`1.0.2.4` 在 Android 17 模拟器上以正式版 APK 分别配置公网 DNS（`223.5.5.5,119.29.29.29`）与校园内部 DNS（`10.88.87.88,10.88.87.89`）验证教务登录页：前者加载 HTTPS 统一身份认证页，后者自动切换 HTTP 并加载校内“柳州职业技术学院”登录页，同时确认关于页显示 `1.0.2.4`；`1.0.3.0` 汇总 `1.0.2.5.Beta` 至 `1.0.2.10.Beta` 的改动，开发阶段已在 Android 17 模拟器走查九套全局主题浅/深色、钴蓝课程配色、旧默认晴空迁移为钴蓝、外观页开关顺序与考试页/成绩页改动，发布前又以正式版 APK 确认钴蓝浅色课表、外观页开关顺序、设置页与页脚显示 `1.0.3.0` 正常；`1.0.3.1` 在 Android 17 模拟器上以正式版 APK 用真实学号走通统一身份认证登录（登录页自动识别会话并收尾，不再停在已登录页面），同步 54 门课与 3 场考试，强杀重启后仍保持登录、无需手动点“登录并同步”，设置页与关于页显示 `1.0.3.1`；`1.0.3.2` 在 Android 17 模拟器上以正式版 APK 用真实学号同步 54 门课与 3 场考试，确认设置页“第 1 周起始 9月3日 周四 / 今天是第 17 周 / 教务课表：第 1 周 9月3日 – 9月6日 · 当前第 17 周”、课表仍落在第 17 周（12 月 21 日 – 12 月 27 日）并显示三场考试，切春季显示本地推算的 3 月 1 日、切回秋季恢复教务日期。真实学号登录学习通、真机上的玻璃模糊与马达触感仍需安装后确认。
 - **验证码**：教务统一身份认证页面出现验证码时可直接在应用内网页中填写；学习通登录验证码由其自身网页处理。
 - **单一教务入口**：仅适配报告中的柳州职业技术大学统一认证与正方教务接口（`authserver.lzzy.net`、`zfjw.lzzy.net`）；学校升级系统或更换域名时需要更新。
 - **明文 HTTP**：统一身份认证登录页在公网通过 HTTPS 加载，但校园网 DNS 返回的校内私有认证入口（如 `10.88.83.60`）仅提供 HTTP，应用会自动切换校内 HTTP 登录页；正方教务数据接口同样仍为 HTTP。应用将明文放行限制在这两个学校域名，在不可信网络上使用仍存在链路被窃听的风险。
 - **玻璃与模糊的版本差异**：Android 13 及以上才启用真实背景模糊；Android 11–12 使用渐变遮罩与半透明表面回退。本轮未在真机验证玻璃层在低端机上的滚动性能与像素观感。
 - **触感与动效需真机确认**：马达震动的具体强弱取决于手机马达与系统触感设置；预测性返回跟手动画仅在支持手势导航的 Android 13+ / 15+ 设备上完整呈现，Android 11–12 为普通返回；本轮未做真机手势与性能走查。
 - **课表文字自适应**：课程块会在固定块高内自动缩小字号以完整显示全部文字，极端密集的 1 节课程（长课名 + 教师 + 教室）字号会接近下限；建议安装后在 360dp 窄屏与系统大字体下确认观感。
-- **应用内更新安装流程未在真机验证**：下载进度、未知来源授权页跳转、FileProvider 调起系统安装器与签名校验失败提示只经过编译、单元测试与代码审查。`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`、`v1.0.2.1`、`v1.0.2.2`、`v1.0.2.3`、`v1.0.2.4`、`v1.0.3.0` 与 `v1.0.3.1` 已同步发布到 Gitee 与 GitHub，`update.json` 已随 `v1.0.3.1` 更新；应用更新检查会依次尝试 Gitee Raw（`main` / `master`）、GitHub Raw、jsDelivr 与 GitHub Releases API，若所有源均不可达自动检查会静默失败并保留手动重试。
+- **应用内更新安装流程未在真机验证**：下载进度、未知来源授权页跳转、FileProvider 调起系统安装器与签名校验失败提示只经过编译、单元测试与代码审查。`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`、`v1.0.2.1`、`v1.0.2.2`、`v1.0.2.3`、`v1.0.2.4`、`v1.0.3.0`、`v1.0.3.1` 与 `v1.0.3.2` 已同步发布到 Gitee 与 GitHub，`update.json` 已随 `v1.0.3.2` 更新；应用更新检查会依次尝试 Gitee Raw（`main` / `master`）、GitHub Raw、jsDelivr 与 GitHub Releases API，若所有源均不可达自动检查会静默失败并保留手动重试。
 - **功能范围**：按需求只含课表、考试、成绩与应用内更新；没有提醒通知、桌面小组件、导入导出或跨设备同步。
 
 ## 目录结构

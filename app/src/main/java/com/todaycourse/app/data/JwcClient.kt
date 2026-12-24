@@ -14,6 +14,7 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 sealed interface PartResult<out T> {
@@ -25,7 +26,48 @@ data class SyncPayload(
     val courses: PartResult<List<Course>>,
     val exams: PartResult<List<Exam>>,
     val grades: PartResult<List<Grade>>,
+    val clock: JwcTermClock? = null,
 )
+
+/** 教务「按周次课表」页“周次”下拉里的一项：第几周 + 教务给的真实起止日期。 */
+data class JwcWeek(
+    val week: Int,
+    val start: String,
+    val end: String,
+)
+
+/**
+ * 教务「按周次课表」页给出的当前学年学期、当前第几周，以及整张周次日期表。
+ * 第 1 周从哪天开始直接读教务，不再按“今天 −（第 N 周 − 1）×7”反推。
+ */
+data class JwcTermClock(
+    val year: Int,
+    val autumn: Boolean,
+    val currentWeek: Int,
+    val weeks: List<JwcWeek> = emptyList(),
+) {
+    val firstWeekStart: String get() = weeks.firstOrNull()?.start.orEmpty()
+
+    val firstWeekEnd: String get() = weeks.firstOrNull()?.end.orEmpty()
+}
+
+private val JwcWeekOption = Regex(
+    """<option[^>]*value\s*=\s*["'](\d{1,2})["'][^>]*>\s*\d{1,2}\s*\(\s*(\d{4}-\d{2}-\d{2})\s*(?:至|~|—|－|-)\s*(\d{4}-\d{2}-\d{2})\s*\)""",
+    RegexOption.IGNORE_CASE,
+)
+
+/** 从「按周次课表」页解析周次日期表，例如 `1(2026-09-03至2026-09-06)`。 */
+internal fun parseJwcWeekTable(html: String): List<JwcWeek> {
+    val weeks = LinkedHashMap<Int, JwcWeek>()
+    for (match in JwcWeekOption.findAll(html)) {
+        val week = match.groupValues[1].toIntOrNull() ?: continue
+        val start = match.groupValues[2]
+        val end = match.groupValues[3]
+        if (week !in 1..60 || start > end) continue
+        weeks[week] = JwcWeek(week, start, end)
+    }
+    return weeks.values.sortedBy { it.week }
+}
 
 class JwcException(message: String) : Exception(message)
 
@@ -72,7 +114,7 @@ class JwcClient {
         cookies.seed(JW_HOST, session.jwCookie)
         return try {
             val result = execute(
-                "$JW_ORIGIN/jwglxt/xtgl/index_initMenu.html".toHttpUrl(),
+                "$JW_ORIGIN/xtgl/index_initMenu.html?jsdm=xs".toHttpUrl(),
                 "GET", null, cookies, "$JW_ORIGIN/", emptyMap(),
             )
             val body = result.body
@@ -173,7 +215,53 @@ class JwcClient {
                 if (parsed.ok) PartResult.Ok(parsed.grades) else PartResult.Failed(parsed.message)
             }
         }
-        return SyncPayload(courses, exams, grades)
+        return SyncPayload(courses, exams, grades, fetchTermClock(cookies))
+    }
+
+    /**
+     * 教务「学生课表查询（按周次）」页自带两样东西：
+     * 1. 周次下拉里每一周的真实起止日期，例如 `1(2026-09-03至2026-09-06)`；
+     * 2. 隐藏字段里的当前学年学期和当前第几周。
+     * 第 1 周从哪天开始直接取第 1 周那一项，不再按当前周次反推。失败时返回 null，不影响同步。
+     */
+    private fun fetchTermClock(cookies: SessionCookies): JwcTermClock? {
+        return try {
+            val result = execute(
+                "$JW_ORIGIN/kbcx/xskbcxZccx_cxXskbcxIndex.html?gnmkdm=N2154".toHttpUrl(),
+                "GET", null, cookies,
+                "$JW_ORIGIN/xtgl/index_initMenu.html?jsdm=xs",
+                emptyMap(),
+            )
+            val body = result.body
+            if (body.length < 200 || body.contains("authserver/login", ignoreCase = true)) return null
+            val weeks = parseJwcWeekTable(body)
+            if (weeks.isEmpty()) return null
+            val today = LocalDate.now()
+            val fromTable = weeks.firstOrNull { week ->
+                today >= LocalDate.parse(week.start) && today <= LocalDate.parse(week.end)
+            }?.week
+            val declared = Regex("""id\s*=\s*["']?dqzc_hide["']?[^>]*?value\s*=\s*["']?(\d+)""")
+                .find(body)?.groupValues?.get(1)?.toIntOrNull()
+            // 周次表和“当前第几周”对不上，说明页面拿到的是别的学期，宁可不改。
+            if (declared != null && fromTable != null && declared != fromTable) return null
+            val week = declared ?: fromTable ?: return null
+            val year = Regex("""id\s*=\s*["']?xnm_hide["']?[^>]*?value\s*=\s*["']?(\d{4})""")
+                .find(body)?.groupValues?.get(1)?.toIntOrNull()
+                ?: Regex("""<option\s+value\s*=\s*["'](\d{4})["']\s+selected""")
+                    .find(body)?.groupValues?.get(1)?.toIntOrNull()
+            val term = Regex("""id\s*=\s*["']?xqm_hide["']?[^>]*?value\s*=\s*["']?(\d+)""")
+                .find(body)?.groupValues?.get(1)
+            if (year == null || term == null) return null
+            val autumn = when (term) {
+                "3" -> true
+                "12" -> false
+                else -> return null
+            }
+            if (week !in 1..60) return null
+            JwcTermClock(year, autumn, week, weeks)
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun login(studentId: String, password: String, cookies: SessionCookies) {
@@ -422,3 +510,6 @@ class JwcClient {
             "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 TodayCourse/${BuildConfig.VERSION_NAME}"
     }
 }
+
+
+

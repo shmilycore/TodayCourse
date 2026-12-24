@@ -608,13 +608,23 @@ class AppController(context: Context) {
     }
 
     fun setTerm(academicYear: Int, autumn: Boolean) {
-        persist(state.copy(termYear = academicYear, termAutumn = autumn))
+        // 教务给过这一学期的第 1 周就沿用教务的，没给过才退回本地推算。
+        val fromJwc = jwcTermStartFor(academicYear, autumn)
+        val start = fromJwc ?: runCatching { defaultTermStartFor(academicYear, autumn) }.getOrNull()
+        persist(
+            state.copy(
+                termYear = academicYear,
+                termAutumn = autumn,
+                termStart = start ?: state.termStart,
+                termStartSource = if (fromJwc != null) "jwc" else "local",
+            )
+        )
     }
 
     /** Sets week 1 Monday; any date within a week snaps back to that week's Monday. */
     fun setTermStart(dateIso: String) {
         val monday = normalizeToMonday(dateIso) ?: return
-        persist(state.copy(termStart = monday))
+        persist(state.copy(termStart = monday, termStartSource = "local"))
     }
 
     fun shiftTermStart(weeks: Int) {
@@ -622,12 +632,33 @@ class AppController(context: Context) {
             ?: normalizeToMonday(defaultTermStart(LocalDate.now().toString()))
             ?: return
         val shifted = LocalDate.parse(base).plusWeeks(weeks.toLong())
-        persist(state.copy(termStart = shifted.toString()))
+        persist(state.copy(termStart = shifted.toString(), termStartSource = "local"))
     }
 
     fun resetTermStart() {
-        val fallback = defaultTermStart(LocalDate.now().toString())
-        if (fallback.isNotBlank()) persist(state.copy(termStart = fallback))
+        val fromJwc = jwcTermStartFor(state.termYear, state.termAutumn)
+        val selected = fromJwc ?: runCatching { defaultTermStartFor(state.termYear, state.termAutumn) }.getOrNull()
+        val fallback = selected?.takeIf { it.isNotBlank() }
+            ?: defaultTermStart(LocalDate.now().toString())
+        if (fallback.isNotBlank()) {
+            persist(state.copy(termStart = fallback, termStartSource = if (fromJwc != null) "jwc" else "local"))
+        }
+    }
+
+    /** 教务上次同步给出的、该学期的第 1 周周一；学期或学年对不上就返回 null。 */
+    private fun jwcTermStartFor(year: Int, autumn: Boolean): String? {
+        if (state.jwcClockYear != year || state.jwcClockAutumn != autumn) return null
+        return state.jwcTermStart.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Week-1 Monday for an academic term: the Monday on or before 9/1 (autumn) or 3/1 of the
+     * following year (spring), matching the school calendar closely enough to land "this week" right.
+     */
+    private fun defaultTermStartFor(year: Int, autumn: Boolean): String {
+        if (year <= 0) error("invalid academic year")
+        val anchor = if (autumn) LocalDate.of(year, 9, 1) else LocalDate.of(year + 1, 3, 1)
+        return anchor.minusDays((anchor.dayOfWeek.value - 1).toLong()).toString()
     }
 
     fun deleteAllCourses() {
@@ -874,6 +905,28 @@ class AppController(context: Context) {
                 updatedLabels.add("成绩 ${part.data.size} 条")
             }
             is PartResult.Failed -> failed.add("成绩" to part.message)
+        }
+
+        // 教务「按周次课表」页直接给了每周的起止日期，第 1 周从哪天开始就照抄教务；
+        // 页面没给日期表时，才退回按当前第 N 周反推。
+        payload.clock?.let { clock ->
+            if (clock.year == next.termYear && clock.autumn == next.termAutumn) {
+                val fallback = run {
+                    val today = LocalDate.now()
+                    val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+                    monday.minusWeeks((clock.currentWeek - 1).toLong()).toString()
+                }
+                val start = clock.firstWeekStart.takeIf { it.isNotBlank() } ?: fallback
+                next = next.copy(
+                    termStart = start,
+                    termStartSource = "jwc",
+                    jwcClockYear = clock.year,
+                    jwcClockAutumn = clock.autumn,
+                    jwcClockWeek = clock.currentWeek,
+                    jwcTermStart = start,
+                    jwcFirstWeekEnd = clock.firstWeekEnd,
+                )
+            }
         }
 
         val status = when {
