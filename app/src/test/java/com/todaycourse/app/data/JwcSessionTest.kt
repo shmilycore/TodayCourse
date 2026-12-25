@@ -35,6 +35,21 @@ class JwcSessionTest {
     }
 
     @Test
+    fun keepsAuthTicketAfterJwcSessionExpires() {
+        val session = JwcSession(
+            authCookie = "CASTGC=TGT-123",
+            jwCookie = "JSESSIONID=ABC123",
+            studentId = "20250001",
+        )
+        val expired = session.withoutJwcSession()
+        assertFalse(expired.hasJwcSession())
+        assertTrue(expired.hasAuthCookie())
+        // 只剩统一身份认证票据时也要能读回来，否则免密续期就没有凭据了。
+        val decoded = JwcSession.decode(expired.encode())
+        assertEquals(expired, decoded)
+    }
+
+    @Test
     fun mergesHttpAndHttpsCookiesWithoutDuplicates() {
         val merged = JwcSession.mergeCookieHeaders(
             "JSESSIONID=old; route=a",

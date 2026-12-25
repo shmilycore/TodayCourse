@@ -68,19 +68,57 @@ private const val CAPTURE_JWC_USERNAME_JS = """
 """
 
 /**
- * 统一身份认证默认不勾“记住我”，勾上后 CAS 会保留登录票据，下次启动可以免密静默完成登录。
+ * 统一身份认证默认不勾“7 天内免登录”，勾上后 CAS 才会发一张长期票据，
+ * 教务会话过期时就用它免密换新的。学校的页面是自绘勾选框，只改 checked 属性框架不认，
+ * 必须真的点一下，所以这里先按名字找、找不到就按“页面上唯一的勾选框”兜底。
  */
 private const val KEEP_CAS_SESSION_JS = """
 (function () {
+  function isChecked(el) {
+    if (!el) return true;
+    if (typeof el.checked === 'boolean') return el.checked;
+    return el.getAttribute('aria-checked') === 'true';
+  }
+  function click(el) {
+    try { el.click(); } catch (e) {}
+    var box = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (box && box.width > 0) {
+      try {
+        ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(function (type) {
+          el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: box.left + 4, clientY: box.top + 4 }));
+        });
+      } catch (e) {}
+    }
+  }
+  function targets() {
+    var list = document.querySelectorAll('input[type="checkbox"], [role="checkbox"]');
+    var named = [];
+    var visible = [];
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      var key = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.className || '')).toLowerCase();
+      if (/remember|keep|autologin/.test(key)) named.push(el);
+      var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (rect && rect.width > 0 && rect.height > 0) visible.push(el);
+    }
+    if (named.length) return named;
+    return visible.length === 1 ? visible : [];
+  }
   function tick() {
-    try {
-      var box = document.querySelector('input[name="rememberMe"]') ||
-                document.querySelector('#rememberMe');
-      if (box && !box.checked) { box.checked = true; }
-    } catch (e) {}
+    var list = targets();
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (isChecked(el)) continue;
+      click(el);
+      var label = el.closest ? el.closest('label') : null;
+      if (!isChecked(el) && label) click(label);
+    }
   }
   tick();
-  setTimeout(tick, 600);
+  [300, 900, 1800, 3000, 5000].forEach(function (t) { setTimeout(tick, t); });
+  if (window.MutationObserver && document.body) {
+    new MutationObserver(tick).observe(document.body, { childList: true, subtree: true });
+  }
 })();
 """
 
@@ -113,6 +151,32 @@ private fun collectJwcSession(studentId: String): JwcSession {
 }
 
 /**
+ * WebView 的会话 Cookie（统一身份认证票据、教务 JSESSIONID）在进程被回收时会一起消失，
+ * 光靠 WebView 自己是记不住的。这里把上次登录保存的 Cookie 写回 WebView，再打开登录页：
+ * 只要统一身份认证还认这张票，页面就会自己跳过去，不需要用户重新输密码。
+ */
+private fun restoreSessionCookies(session: JwcSession?) {
+    if (session == null) return
+    if (!session.hasAuthCookie() && !session.hasJwcSession()) return
+    val manager = CookieManager.getInstance()
+    manager.setAcceptCookie(true)
+    fun seed(host: String, header: String) {
+        val cookies = header.split(';')
+            .map { it.trim() }
+            .filter { it.contains('=') && !it.startsWith("=") }
+        if (cookies.isEmpty()) return
+        for (base in listOf("https://$host/", "http://$host/")) {
+            for (cookie in cookies) {
+                runCatching { manager.setCookie(base, cookie) }
+            }
+        }
+    }
+    seed(JwcClient.AUTH_HOST, session.authCookie)
+    seed(JwcClient.JW_HOST, session.jwCookie)
+    manager.flush()
+}
+
+/**
  * School CAS login via WebView. The school's WAF runs a JavaScript challenge on non-campus
  * networks; a browser-like WebView solves it automatically and gives us the resulting cookie
  * session, which is then handed to [JwcClient] for the native data requests.
@@ -126,6 +190,7 @@ fun LoginScreen(
     onClose: () -> Unit,
     onLoggedIn: (JwcSession) -> Boolean,
     autoLogin: Boolean = false,
+    savedSession: JwcSession? = null,
 ) {
     val colors = AppTheme.colors
     val context = LocalContext.current
@@ -365,6 +430,8 @@ fun LoginScreen(
                     loginUrl?.let { url ->
                         if (!loginUrlLoaded[0]) {
                             loginUrlLoaded[0] = true
+                            // 先把上次登录的 Cookie 放回 WebView，统一身份认证认这张票就会直接放行。
+                            restoreSessionCookies(savedSession)
                             view.loadUrl(url)
                         }
                     }

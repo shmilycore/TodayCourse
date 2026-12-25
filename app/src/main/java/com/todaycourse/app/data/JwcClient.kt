@@ -137,6 +137,35 @@ class JwcClient {
         }
     }
 
+    /**
+     * 用统一身份认证的长期票据（CAS Cookie）静默换一张新的教务会话：不弹网页、不用输密码。
+     * 学校不认这张票（或要求再次验证）时返回 null，交给 WebView 兜底，调用方自行决定如何处理。
+     */
+    fun renewSession(session: JwcSession): JwcSession? {
+        if (!session.hasAuthCookie()) return null
+        val cookies = SessionCookies()
+        cookies.seed(AUTH_HOST, session.authCookie)
+        cookies.seed(JW_HOST, session.jwCookie)
+        val reachedJwc = try {
+            // 直接访问教务的 SSO 入口：有票据时 CAS 会 302 带 ticket 跳回来，教务随即发新的会话。
+            val result = execute(
+                SERVICE.toHttpUrl(), "GET", null, cookies, "$JW_ORIGIN/", emptyMap(),
+                allowAuthRedirect = true,
+            )
+            result.finalUrl.contains(JW_HOST, ignoreCase = true)
+        } catch (e: Exception) {
+            false
+        }
+        if (!reachedJwc) return null
+        val next = JwcSession(
+            authCookie = cookies.header(AUTH_HOST).orEmpty().ifBlank { session.authCookie },
+            jwCookie = cookies.header(JW_HOST).orEmpty(),
+            studentId = session.studentId,
+        )
+        if (!next.hasJwcSession()) return null
+        return if (checkSession(next) == JwcSessionState.ALIVE) next else null
+    }
+
     private fun fetchPayload(
         cookies: SessionCookies,
         academicYear: Int,
@@ -362,6 +391,7 @@ class JwcClient {
         cookies: SessionCookies,
         referer: String?,
         extraHeaders: Map<String, String>,
+        allowAuthRedirect: Boolean = false,
     ): HttpResult {
         var url = initialUrl
         var method = initialMethod
@@ -402,7 +432,7 @@ class JwcClient {
                 if (next.scheme != "http" || next.host !in ALLOWED_HOSTS) {
                     throw JwcException("教务返回了不受信任的跳转地址")
                 }
-                if (url.host == JW_HOST && next.host == AUTH_HOST) {
+                if (!allowAuthRedirect && url.host == JW_HOST && next.host == AUTH_HOST) {
                     throw JwcException("教务登录状态已失效，请重新登录")
                 }
                 redirects += 1

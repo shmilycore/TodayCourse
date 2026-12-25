@@ -18,6 +18,15 @@ data class JwcSession(
      */
     fun hasJwcSession(): Boolean = JW_SESSION_COOKIE_NAMES.any { hasCookie(jwCookie, it) }
 
+    /**
+     * 统一身份认证（CAS）侧的票据。教务会话只有几个小时寿命，这张票通常能留好几天，
+     * 教务会话过期后靠它免密换一张新的，所以过期时千万不能连它一起丢掉。
+     */
+    fun hasAuthCookie(): Boolean = authCookie.isNotBlank()
+
+    /** 丢掉已经作废的教务会话，只留下统一身份认证票据。 */
+    fun withoutJwcSession(): JwcSession = copy(jwCookie = "")
+
     /** Stable text form for [SecureStore]; fields are URL-encoded so newlines are safe separators. */
     fun encode(): String = listOf(authCookie, jwCookie, studentId)
         .joinToString("\n") { URLEncoder.encode(it, "UTF-8") }
@@ -36,7 +45,7 @@ data class JwcSession(
                     jwCookie = URLDecoder.decode(parts[1], "UTF-8"),
                     studentId = URLDecoder.decode(parts[2], "UTF-8"),
                 )
-            }.getOrNull()?.takeIf { it.hasJwcSession() }
+            }.getOrNull()?.takeIf { it.hasJwcSession() || it.hasAuthCookie() }
         }
 
         /** Merges cookie headers from HTTP and HTTPS CookieManager lookups, de-duplicating by name. */

@@ -77,8 +77,11 @@ class AppController(context: Context) {
     var hasSavedCredentials by mutableStateOf(initialSaved != null)
         private set
 
-    var hasJwcSession by mutableStateOf(initialJwcSession != null)
+    var hasJwcSession by mutableStateOf(initialJwcSession?.hasJwcSession() == true)
         private set
+
+    /** 上次登录留下的 Cookie（可能只剩统一身份认证票据），用于登录页免密恢复。 */
+    fun savedJwcSession(): JwcSession? = secureStore.readJwcSession()
 
     val hasJwcAccount: Boolean
         get() = hasJwcSession || hasSavedCredentials
@@ -262,6 +265,27 @@ class AppController(context: Context) {
     fun setAutoLogin(enabled: Boolean) {
         if (state.autoLoginEnabled == enabled) return
         persist(state.copy(autoLoginEnabled = enabled))
+    }
+
+    /**
+     * 教务会话作废时只丢掉它，统一身份认证票据继续留着——那张票才是下次免密登录的凭据。
+     * 只有登录页真的需要重新输密码时，才会被新票据覆盖。
+     */
+    private fun keepAuthTicket(session: JwcSession) {
+        if (session.hasAuthCookie()) {
+            secureStore.saveJwcSession(session.withoutJwcSession(), requireJwcSession = false)
+        } else {
+            secureStore.clearJwcSession()
+        }
+    }
+
+    /** 免密续期：用保存的统一身份认证票据换一张新的教务会话，成功则直接落盘。 */
+    private fun renewSavedSession(expired: JwcSession): JwcSession? {
+        val renewed = runCatching { jwcClient.renewSession(expired) }.getOrNull() ?: return null
+        secureStore.saveJwcSession(renewed)
+        hasJwcSession = true
+        if (renewed.studentId.isNotBlank()) savedStudentId = renewed.studentId
+        return renewed
     }
 
     /** Motor feedback is opt-in and stays off until the user turns it on in settings. */
@@ -785,11 +809,22 @@ class AppController(context: Context) {
             val parts = listOf(payload.courses, payload.exams, payload.grades)
             val loginExpired = parts.all { it is PartResult.Failed && it.message.contains("重新登录") }
             if (loginExpired) {
-                secureStore.clearJwcSession()
-                hasJwcSession = false
-                savedStudentId = ""
-                autoLoginRequest = state.autoLoginEnabled
-                recordFailure("教务登录会话已过期，正在重新登录。")
+                // 教务会话过期：先用统一身份认证票据免密换一张，换到了就接着把这次同步做完。
+                val renewed = withContext(Dispatchers.IO) { renewSavedSession(active) }
+                val retried = renewed?.let { fresh ->
+                    withContext(Dispatchers.IO) {
+                        runCatching { jwcClient.syncWithSession(fresh, state.termYear, state.termAutumn) }.getOrNull()
+                    }
+                }
+                val retriedParts = retried?.let { listOf(it.courses, it.exams, it.grades) }
+                if (retried != null && retriedParts?.any { it is PartResult.Ok } == true) {
+                    applySessionPayload(retried)
+                } else {
+                    keepAuthTicket(renewed ?: active)
+                    hasJwcSession = false
+                    autoLoginRequest = state.autoLoginEnabled
+                    recordFailure("教务登录会话已过期，正在自动重新登录。")
+                }
             } else {
                 applySessionPayload(payload)
             }
@@ -807,10 +842,14 @@ class AppController(context: Context) {
     suspend fun syncSaved(): SyncNotice {
         if (syncing) return SyncNotice(false, "正在同步", "上一次同步还没有结束，请稍候。")
         val session = secureStore.readJwcSession()
-        if (session != null) return syncWithSession(session)
+        if (session != null && session.hasJwcSession()) return syncWithSession(session)
         val saved = secureStore.readCredentials()
-            ?: return SyncNotice(false, "还没有登录教务", "请先点“登录并同步”通过学校统一身份认证登录。")
-        return sync(saved.first, saved.second, remember = true)
+        if (saved != null) return sync(saved.first, saved.second, remember = true)
+        if (session?.hasAuthCookie() == true) {
+            autoLoginRequest = state.autoLoginEnabled
+            return SyncNotice(false, "正在自动登录", "教务会话已过期，正在用上次的登录凭据自动重新登录。")
+        }
+        return SyncNotice(false, "还没有登录教务", "请先点“登录并同步”通过学校统一身份认证登录。")
     }
 
     /**
@@ -850,23 +889,67 @@ class AppController(context: Context) {
     }
 
     /**
-     * Runs once per app launch. The saved JWC session is probed with a single request; when the
-     * school has already dropped it, [autoLoginRequest] is raised so the root screen opens the
-     * login overlay on its own. If the school still remembers the account, that overlay finishes
-     * silently — no tapping "登录并同步" and typing the password again.
+     * Runs once per app launch. 先用一次请求探活教务会话；过期了就尝试用统一身份认证票据
+     * 免密换新会话（成功则完全不打扰用户），实在换不到才把登录页弹出来。
      */
     fun ensureLaunchSession() {
         if (!state.autoLoginEnabled) return
         if (syncing) return
         val session = secureStore.readJwcSession() ?: return
+        if (!session.hasJwcSession()) {
+            // 上次只留下了统一身份认证票据：直接走免密续期，成功就不用打扰用户。
+            appScope.launch {
+                val renewed = withContext(Dispatchers.IO) {
+                    runCatching { jwcClient.renewSession(session) }.getOrNull()
+                }
+                if (renewed != null) {
+                    secureStore.saveJwcSession(renewed)
+                    hasJwcSession = true
+                    if (renewed.studentId.isNotBlank()) savedStudentId = renewed.studentId
+                    startSavedSync()
+                } else {
+                    autoLoginRequest = true
+                }
+            }
+            return
+        }
         appScope.launch {
             val probe = withContext(Dispatchers.IO) { jwcClient.checkSession(session) }
             if (probe == JwcSessionState.EXPIRED) {
-                secureStore.clearJwcSession()
-                hasJwcSession = false
-                autoLoginRequest = true
+                val renewed = withContext(Dispatchers.IO) {
+                    runCatching { jwcClient.renewSession(session) }.getOrNull()
+                }
+                if (renewed != null) {
+                    secureStore.saveJwcSession(renewed)
+                    hasJwcSession = true
+                    if (renewed.studentId.isNotBlank()) savedStudentId = renewed.studentId
+                    startSavedSync()
+                } else {
+                    keepAuthTicket(session)
+                    hasJwcSession = false
+                    autoLoginRequest = true
+                }
             }
         }
+    }
+
+    /** 仅调试包使用：模拟教务会话过期，验证“免密自动登录”是否真的能接上。 */
+    fun debugExpireJwcSession(): String {
+        val session = secureStore.readJwcSession() ?: return "no-session"
+        keepAuthTicket(session)
+        hasJwcSession = false
+        autoLoginRequest = state.autoLoginEnabled
+        return "expired authCookie=${session.hasAuthCookie()}"
+    }
+
+    /** 仅调试包使用：只报告已保存的 Cookie 名称（不含值），确认统一身份认证票据有没有被拿到。 */
+    fun debugCookieNames(): String {
+        val session = secureStore.readJwcSession() ?: return "no-session"
+        fun names(header: String) = header.split(';')
+            .map { it.trim().substringBefore('=') }
+            .filter { it.isNotBlank() }
+            .joinToString(",")
+        return "auth=[${names(session.authCookie)}] jw=[${names(session.jwCookie)}]"
     }
 
     private data class MergedPayload(

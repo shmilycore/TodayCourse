@@ -87,9 +87,18 @@ class SecureStore(context: Context) {
         deleteKey(KEY_ALIAS_CHAOXING)
     }
 
-    /** Encrypted JWC CAS session captured from the school login WebView. */
-    fun saveJwcSession(session: JwcSession): Boolean {
-        if (!session.hasJwcSession()) return false
+    /**
+     * Encrypted JWC CAS session captured from the school login WebView.
+     * 允许只保存统一身份认证票据（[requireJwcSession] = false）：教务会话过期时，
+     * 这张票据是下次免密登录的唯一凭据。
+     */
+    fun saveJwcSession(session: JwcSession, requireJwcSession: Boolean = true): Boolean {
+        val usable = if (requireJwcSession) {
+            session.hasJwcSession()
+        } else {
+            session.hasJwcSession() || session.hasAuthCookie()
+        }
+        if (!usable) return false
         val encrypted = try {
             encrypt(session.encode(), KEY_ALIAS_JWC)
         } catch (t: Throwable) {

@@ -1,5 +1,32 @@
 # 构建与验证记录
 
+## 当前发布验证（1.0.3.3：正式版，一次登录长期免密）
+
+- 验证日期：2026-12-25
+- 版本：TodayCourse `1.0.3.3`（版本代码 `10303`；上一正式版本为 `1.0.3.2`，汇总 `1.0.3.3.Beta` 的全部改动）
+- 本地副本：`dist/TodayCourse-1.0.3.3.apk`（30,960,492 字节，SHA-256 `fe7c4b287342d5d9fca2ef92744cd52c6d2d802894ec5e2a5e77f10fcccd38d8`）
+- 签名：`apksigner verify` v2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`
+- 本轮内容：修好“登录几小时就掉线、每次都要重新输密码”。详见下方 `1.0.3.3.Beta` 一节的根因与改法。
+- 自动化：单测 41 项 0 失败，Lint 0 错误 18 警告。
+- 模拟器：Android 17 上以 release 包覆盖安装，确认关于页显示 `1.0.3.3` 与“已更新 32 个版本（含 Beta 未推送）”；正式包不会注册调试广播。
+
+## 本地开发验证（1.0.3.3.Beta：登录几小时就失效 → 一次登录长期免密）
+
+> 该 Beta 未推送、未发版。
+
+- 验证日期：2026-12-25
+- 版本：TodayCourse `1.0.3.3.Beta`（版本代码 `10303`）
+- 本地副本：`dist/TodayCourse-1.0.3.3.Beta.apk`（30,960,496 字节，SHA-256 `f1175a904b5742501b77b87dd03b7d0bca090f0289e585116d09595fc8cacc71`）
+- 签名：`apksigner verify` v2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`（与 1.0.3.2 同一把）
+- 根因：①统一身份认证页的“7 天内免登录”从未被真正勾上——旧脚本只改 `checked` 属性，学校页面是自绘勾选框，框架不认这次修改，提交时没有 `rememberMe`，学校只发一张几小时就作废的临时票据；②教务会话过期时 `secureStore.clearJwcSession()` 把统一身份认证票据一起清空，免密凭据随之丢失；③登录页打开前没有把保存的 Cookie 写回 WebView，应用进程被回收后 WebView 的会话 Cookie 就没了。
+- 改动：`LoginScreen` 注入脚本改为真实点击（按 name/id 匹配，找不到就取页面上唯一的勾选框，并挂 `MutationObserver` 等晚渲染）；`JwcSession` 新增 `hasAuthCookie()`、`withoutJwcSession()`，`decode()` 允许只含认证票据的会话；`SecureStore.saveJwcSession()` 支持只保存认证票据；`JwcClient.renewSession()` 用认证票据访问教务 SSO 入口静默换新会话（`execute()` 新增 `allowAuthRedirect`）；`AppController.ensureLaunchSession()` 与 `syncWithSession()` 过期时先续期、失败才保留票据并弹登录页；登录页打开前 `restoreSessionCookies()` 把票据写回 WebView。
+- 模拟器实测（Android 17，真实学号 `20266030210`）：
+  - 登录页打开后“7 天内免登录”自动变为已勾选；登录成功同步 54 门课、3 场考试（成绩未发布）。
+  - 保存的 Cookie 名称：认证侧 `_upstream_id`、`_shmat`、`_vesi`、`_shmas`、`_vac_session`、`_remember_me`、`CASTGC`、`_cas_upstream`；教务侧 `route`、`JSESSIONID`、`_path`（`HttpOnly` 的 `CASTGC` 也能被读到，说明免密续期有票可用）。
+  - 到期演练：`force-stop` 后删除 `app_webview/Default/Cookies`（等价于进程被回收、WebView 会话 Cookie 全丢），再通过调试入口剥掉教务会话、只留认证票据；应用自行打开登录页并静默完成续期与同步，全程未输入密码，随后冷启动直接进课表。
+- 自动化：单测 41 项 0 失败（新增“教务会话过期后只留认证票据仍可读回”用例），Lint 0 错误 18 警告。
+- 说明：`debugExpireJwcSession()` / `debugCookieNames()` 与对应的广播接收器仅在 `BuildConfig.DEBUG` 下注册，正式包不生效。
+
 ## 本地开发验证（1.0.3.2.Beta：切换学期周次对齐 → 周次改读教务）
 
 > 该 Beta 未推送、未发版，改动已全部并入 `1.0.3.2` 正式版，此处仅作追溯。

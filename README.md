@@ -9,11 +9,11 @@
 应用只实现三件事：**课表、考试、成绩**，外加登录、设置与本地数据管理。没有云端账号、统计埋点或用户数据上传；唯一的非教务网络访问是读取公开的版本清单与更新安装包。
 
 - 包名：`com.todaycourse.app`
-- 版本：`1.0.3.2`（版本代码 `10302`；当前正式版）
+- 版本：`1.0.3.3`（版本代码 `10303`；当前正式版）
 - 支持系统：Android 11（API 30）至 Android 17（API 37）
 - 原生架构：`arm64-v8a`、`armeabi-v7a`、`x86_64`
 - 代码仓库：GitHub `shmilycore/TodayCourse`；Gitee 镜像 `starrycore/today-course`（应用更新优先从 Gitee 读取）
-- 已发布标签：`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`、`v1.0.2.1`、`v1.0.2.2`、`v1.0.2.3`、`v1.0.2.4`、`v1.0.3.0`、`v1.0.3.1`、`v1.0.3.2`（`1.0.0.2.Beta` 至 `1.0.0.7.Beta`、`1.0.1.4.Beta` 至 `1.0.1.14.Beta` 以及 `1.0.2.1.Beta`、`1.0.2.3.Beta`、`1.0.2.5.Beta`、`1.0.2.6.Beta`、`1.0.2.7.Beta`、`1.0.2.8.Beta`、`1.0.2.9.Beta`、`1.0.2.10.Beta`、`1.0.3.1.Beta`、`1.0.3.2.Beta` 为未发布的本地开发版本）
+- 已发布标签：`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`、`v1.0.2.1`、`v1.0.2.2`、`v1.0.2.3`、`v1.0.2.4`、`v1.0.3.0`、`v1.0.3.1`、`v1.0.3.2`、`v1.0.3.3`（`1.0.0.2.Beta` 至 `1.0.0.7.Beta`、`1.0.1.4.Beta` 至 `1.0.1.14.Beta` 以及 `1.0.2.1.Beta`、`1.0.2.3.Beta`、`1.0.2.5.Beta`、`1.0.2.6.Beta`、`1.0.2.7.Beta`、`1.0.2.8.Beta`、`1.0.2.9.Beta`、`1.0.2.10.Beta`、`1.0.3.1.Beta`、`1.0.3.2.Beta`、`1.0.3.3.Beta` 为未发布的本地开发版本）
 
 ## 功能
 
@@ -49,6 +49,7 @@
 ### 同步、学期与设置
 
 - 教务登录：使用应用内 WebView 打开学校统一身份认证页面，校外网络使用 HTTPS 并通过页面校验，校园网内网地址仅提供 HTTP 时自动改用校内登录页；登录成功后只在本机加密保存会话，不保存学号密码。
+- 免密自动登录：登录页会自动勾上“7 天内免登录”，让学校发一张长期票据；教务侧会话（几小时就过期）作废时只丢它、保留这张票据，打开应用先用票据静默换新会话，换不到才把上次的 Cookie 写回 WebView 再走一遍统一身份认证页面，学校仍认这张票时页面自己跳过去，不用重新输密码。
 - 一次同步拉取当前学期的课表、考试与成绩；三部分互不阻塞，部分失败会保留旧数据并说明哪一项失败。
 - 自动同步课表：默认开启；保存学号与密码后，在打开应用或回到前台且距上次同步超过 30 分钟时静默更新课表、考试与成绩（最多每 30 分钟一次），可在“设置 → 教务账户”关闭。
 - 学期与周次：自动按日期推荐学年与学期，可手动切换秋季或春季、年份，设置第 1 周周一，前后移动一周或恢复默认。
@@ -159,7 +160,7 @@ export ANDROID_HOME=/path/to/android-sdk
 
 - 调试版 APK：`app/build/outputs/apk/debug/app-debug.apk`（未签名或使用调试签名，仅用于开发）。
 - 发布版 APK：`app/build/outputs/apk/release/app-release.apk`。签名配置来自环境变量 `TODAYCOURSE_KEYSTORE_FILE`、`TODAYCOURSE_KEYSTORE_PASSWORD`、`TODAYCOURSE_KEY_ALIAS`、`TODAYCOURSE_KEY_PASSWORD`，或复制 `keystore.properties.example` 为 `keystore.properties` 后填写；两者都没有时产出未签名包。
-- 单元测试：`app/src/test` 共 40 个 JVM 测试（状态逻辑 9 个、格式与校验 12 个、自动同步策略 2 个、教务会话编码与 Cookie 合并 4 个、教务登录地址协议选择 3 个、教务周次表解析 4 个、更新版本比较、24 小时节流、清单源顺序与下载进度计算 6 个）。
+- 单元测试：`app/src/test` 共 41 个 JVM 测试（状态逻辑 9 个、格式与校验 12 个、自动同步策略 2 个、教务会话编码与 Cookie 合并 5 个、教务登录地址协议选择 3 个、教务周次表解析 4 个、更新版本比较、24 小时节流、清单源顺序与下载进度计算 6 个）。
 - 静态检查：`lintDebug` 为 0 个错误、18 个警告（包含 `SecureStore` 刻意使用同步 `commit()` 的提示与依赖版本提示；警告基线随之记录）。
 - 一键本地持续集成：`scripts/ci.sh`（与 GitHub Actions 相同的检查顺序；只跑 Rust 可加 `--rust-only`）。
 - 发布新版本时：构建并签名 release APK，分别上传到 Gitee Releases（`starrycore/today-course`）与 GitHub Releases（`shmilycore/TodayCourse`，附件名与 `dist/` 一致），然后运行 `scripts/generate-update-manifest.sh dist/TodayCourse-<versionName>.apk <versionCode> <versionName>` 生成 `update.json`（默认把 Gitee 下载地址放在 `apkUrls` 第一位；设 `GITEE_REPO=none` 可只发布 GitHub 地址），再把 `update.json` 与代码同步推送到 Gitee 的 `main`（或 `master`）分支和 GitHub `main`；应用更新检查会优先读取 Gitee。
