@@ -38,7 +38,7 @@
 
 - 验证日期：2026-12-24
 - 版本：TodayCourse `1.0.3.1`（版本代码 `10301`；上一正式版本为 `1.0.3.0`）
-- 本地副本：`dist/TodayCourse-1.0.3.1.apk`
+- 本地副本：`dist/TodayCourse-1.0.3.1.apk`（发布前另有一份同代码的测试包 `dist/TodayCourse-1.0.3.1.Beta.apk`，30,944,116 字节，版本名 `1.0.3.1.Beta` / 版本代码 `10301`，未单独推送）
 - 文件大小：30,944,108 字节
 - SHA-256：`a7ed034d9a84869cbcbdf04db59ac12b99b988f8dac343603ea1129dbde5c031`
 - 本轮内容：①修复教务登录成功后仍卡在登录页——正方教务的会话 Cookie 多挂在 `/jwglxt`、`/jsxsd` 等子路径，原先只读根路径导致会话读取不到、`hasJwcSession()` 恒为 false；现改为遍历认证与教务各分支路径（http/https 各问一遍再合并）采集 Cookie，并兼容 `jwSessionId`、`JWT`、`SESSION` 等非 `JSESSIONID` 命名，登录页新增 600 ms 会话轮询、`doUpdateVisitedHistory` 跳转监听与 12 秒后的“已经登录成功？点这里继续”兜底入口，登录时自动勾选统一身份认证的“记住我”。②新增启动自动续登录：`ensureLaunchSession()` 在冷启动时用已存会话请求 `index_initMenu`，会话有效则静默继续、失效则清会话并自动打开统一身份认证页；同步过程中发现会话过期同样自动进入重新登录；设置页“教务账户”新增“启动时自动登录”开关（默认开启，存于 `AppState.autoLoginEnabled`）。③关于页新增“该软件目前已更新 29 个版本（含 Beta 未推送）”，计数存于新建的 `ui/ReleaseInfo.kt`（`ReleasedVersionCount`），每发一版加一。版本号提升为 `1.0.3.1` / `10301`。
