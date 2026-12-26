@@ -586,6 +586,7 @@ private fun TodayCourseRoot(controller: AppController) {
                     RootOverlay.Login -> LoginScreen(
                         autoLogin = loginAuto,
                         savedSession = controller.savedJwcSession(),
+                        onSessionRejected = { controller.forgetJwcSession() },
                         onClose = requestCloseOverlay,
                         onLoggedIn = { session ->
                             val saved = controller.saveJwcSession(session)

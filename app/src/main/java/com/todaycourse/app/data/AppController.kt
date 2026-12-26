@@ -697,6 +697,15 @@ class AppController(context: Context) {
         persist(state.copy(grades = emptyList()))
     }
 
+    /**
+     * 学校把这次会话停用了（同一账号在别处登录、或被踢下线）时调用：
+     * 只丢掉本机保存的教务会话，课程、考试、成绩等本地数据一律不动。
+     */
+    fun forgetJwcSession() {
+        secureStore.clearJwcSession()
+        hasJwcSession = false
+    }
+
     fun clearLoginInfo() {
         secureStore.clearCredentials()
         secureStore.clearJwcSession()

@@ -1,19 +1,18 @@
 {
-  "versionCode": 10303,
-  "versionName": "1.0.3.3",
+  "versionCode": 10304,
+  "versionName": "1.0.3.4",
   "apkUrls": [
-    "https://gitee.com/starrycore/today-course/releases/download/v1.0.3.3/TodayCourse-1.0.3.3.apk",
-    "https://github.com/shmilycore/TodayCourse/releases/download/v1.0.3.3/TodayCourse-1.0.3.3.apk"
+    "https://gitee.com/starrycore/today-course/releases/download/v1.0.3.4/TodayCourse-1.0.3.4.apk",
+    "https://github.com/shmilycore/TodayCourse/releases/download/v1.0.3.4/TodayCourse-1.0.3.4.apk"
   ],
-  "sha256": "fe7c4b287342d5d9fca2ef92744cd52c6d2d802894ec5e2a5e77f10fcccd38d8",
-  "size": 30960492,
+  "sha256": "e77c73bf5cc4cf7cf84ad50baec4a7288d7458863cf51ece6aec87f13ba5210c",
+  "size": 30976876,
   "changelog": [
-    "修复登录状态只能维持几个小时的问题：统一身份认证页的“7 天内免登录”现在会真正勾上，学校才会发一张 7 天有效的票据，不再几小时就掉登录。",
-    "教务会话过期时不再把整份 Cookie 删掉，只丢弃已经作废的教务会话，统一身份认证的票据继续留着。",
-    "打开应用时先用这张票据静默换一张新的教务会话，换到了就完全不弹登录页，不用再手动点“登录并同步”。",
-    "换不到新会话时才打开登录页，并且打开前先把上次的 Cookie 写回网页，学校仍认这张票时页面会自己跳过去，不用重新输密码。",
-    "同步中途发现会话过期会先免密续期再重试一次，不再直接提示“请重新登录”。",
-    "版本号提升为 1.0.3.3，版本代码 10303；关于页版本计数更新为 32。"
+    "修复学校停用登录后卡在“访问受限”死页的问题：现在会清掉失效的登录状态，直接回到账号密码表单，并提示“学校已停用上一次的登录状态，请重新输入账号密码登录”。",
+    "教务返回“访问受限 / 未授权的访问 / 登录已超时”时不再被当成已登录，会自动当作会话过期处理并尝试免密续期。",
+    "免密续期只携带统一身份认证的票据，不再带上已经作废的教务会话，避免教务直接拒绝、连跳转都不发生。",
+    "打开登录页时只回填统一身份认证的票据，并清掉残留的教务会话，不再拿废会话去撞“访问受限”。",
+    "版本号提升为 1.0.3.4，版本代码 10304；关于页版本计数更新为 33。"
   ],
-  "publishedAt": "2026-12-25"
+  "publishedAt": "2026-12-26"
 }

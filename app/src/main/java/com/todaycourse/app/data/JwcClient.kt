@@ -104,6 +104,21 @@ class JwcClient {
     }
 
     /**
+     * 正方在会话失效时不一定会 302 回统一身份认证，常常直接甩一张“访问受限 / 未授权的访问 /
+     * 登录已超时”的页面（HTTP 200），只看响应码会误判成还登录着。
+     */
+private fun looksLoginExpired(body: String, finalUrl: String): Boolean {
+        if (finalUrl.contains(AUTH_HOST, ignoreCase = true)) return true
+        val text = body
+        return text.contains("authserver/login", ignoreCase = true) ||
+            text.contains("统一身份认证") ||
+            text.contains("访问受限") ||
+            text.contains("未授权的访问") ||
+            text.contains("登录已超时") ||
+            text.contains("请重新登录")
+    }
+
+    /**
      * 打开教务首页探测会话：被重定向回统一身份认证或返回登录页即视为过期。
      * 只发一个请求，用于每次启动应用时决定是否需要自动重新登录。
      */
@@ -117,12 +132,9 @@ class JwcClient {
                 "$JW_ORIGIN/xtgl/index_initMenu.html?jsdm=xs".toHttpUrl(),
                 "GET", null, cookies, "$JW_ORIGIN/", emptyMap(),
             )
-            val body = result.body
             when {
-                result.finalUrl.contains(AUTH_HOST, ignoreCase = true) -> JwcSessionState.EXPIRED
-                body.contains("authserver/login", ignoreCase = true) -> JwcSessionState.EXPIRED
-                body.contains("统一身份认证") -> JwcSessionState.EXPIRED
-                body.isBlank() -> JwcSessionState.UNKNOWN
+                looksLoginExpired(result.body, result.finalUrl) -> JwcSessionState.EXPIRED
+                result.body.isBlank() -> JwcSessionState.UNKNOWN
                 else -> JwcSessionState.ALIVE
             }
         } catch (e: JwcException) {
@@ -144,19 +156,22 @@ class JwcClient {
     fun renewSession(session: JwcSession): JwcSession? {
         if (!session.hasAuthCookie()) return null
         val cookies = SessionCookies()
+        // 只带统一身份认证的票：把已作废的教务会话一起带上，教务会直接回“访问受限”，
+        // 连 CAS 的跳转都不会发生，等于白跑一趟。
         cookies.seed(AUTH_HOST, session.authCookie)
-        cookies.seed(JW_HOST, session.jwCookie)
-        val reachedJwc = try {
+        var result: HttpResult? = null
+        try {
             // 直接访问教务的 SSO 入口：有票据时 CAS 会 302 带 ticket 跳回来，教务随即发新的会话。
-            val result = execute(
+            result = execute(
                 SERVICE.toHttpUrl(), "GET", null, cookies, "$JW_ORIGIN/", emptyMap(),
                 allowAuthRedirect = true,
             )
-            result.finalUrl.contains(JW_HOST, ignoreCase = true)
         } catch (e: Exception) {
-            false
+            result = null
         }
-        if (!reachedJwc) return null
+        val final = result ?: return null
+        if (!final.finalUrl.contains(JW_HOST, ignoreCase = true)) return null
+        if (looksLoginExpired(final.body, final.finalUrl)) return null
         val next = JwcSession(
             authCookie = cookies.header(AUTH_HOST).orEmpty().ifBlank { session.authCookie },
             jwCookie = cookies.header(JW_HOST).orEmpty(),

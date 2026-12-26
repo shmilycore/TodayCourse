@@ -122,6 +122,18 @@ private const val KEEP_CAS_SESSION_JS = """
 })();
 """
 
+/** 读出页面前 300 字，用来识别教务的“访问受限 / 登录已超时”页面。 */
+private const val DETECT_BLOCKED_PAGE_JS = """
+(function () {
+  try { return document.body ? document.body.innerText.slice(0, 300) : ''; } catch (e) { return ''; }
+})();
+"""
+
+private val BLOCKED_PAGE_MARKERS = listOf("访问受限", "未授权的访问", "登录已超时", "请重新登录")
+
+/** 学校把这次登录停用后给出的提示，别让用户以为是自己网络坏了。 */
+private const val NOTICE_SESSION_INACTIVATED = "学校已停用上一次的登录状态，请重新输入账号密码登录。"
+
 private val AUTH_COOKIE_PATHS = listOf("/", "/authserver/")
 
 /**
@@ -154,25 +166,37 @@ private fun collectJwcSession(studentId: String): JwcSession {
  * WebView 的会话 Cookie（统一身份认证票据、教务 JSESSIONID）在进程被回收时会一起消失，
  * 光靠 WebView 自己是记不住的。这里把上次登录保存的 Cookie 写回 WebView，再打开登录页：
  * 只要统一身份认证还认这张票，页面就会自己跳过去，不需要用户重新输密码。
+ *
+ * 只回填统一身份认证那一侧：教务侧那张会话已经作废，带上它教务会直接回“访问受限”，
+ * 反而不给 CAS 发跳转的机会，等于把自己堵死。
  */
 private fun restoreSessionCookies(session: JwcSession?) {
     if (session == null) return
-    if (!session.hasAuthCookie() && !session.hasJwcSession()) return
     val manager = CookieManager.getInstance()
     manager.setAcceptCookie(true)
-    fun seed(host: String, header: String) {
-        val cookies = header.split(';')
-            .map { it.trim() }
-            .filter { it.contains('=') && !it.startsWith("=") }
-        if (cookies.isEmpty()) return
-        for (base in listOf("https://$host/", "http://$host/")) {
-            for (cookie in cookies) {
-                runCatching { manager.setCookie(base, cookie) }
+    clearJwcCookies(manager)
+    if (!session.hasAuthCookie()) return
+    val cookies = session.authCookie.split(';')
+        .map { it.trim() }
+        .filter { it.contains('=') && !it.startsWith("=") }
+    if (cookies.isEmpty()) return
+    for (base in listOf("https://${JwcClient.AUTH_HOST}/", "http://${JwcClient.AUTH_HOST}/")) {
+        for (cookie in cookies) {
+            runCatching { manager.setCookie(base, cookie) }
+        }
+    }
+    manager.flush()
+}
+
+/** 清掉 WebView 里残留的教务会话，避免拿一个已作废的 JSESSIONID 去撞“访问受限”。 */
+private fun clearJwcCookies(manager: CookieManager) {
+    for (path in JW_COOKIE_PATHS) {
+        for (scheme in listOf("https", "http")) {
+            for (name in listOf("JSESSIONID", "jwSessionId", "JWT", "SESSION")) {
+                runCatching { manager.setCookie("$scheme://${JwcClient.JW_HOST}$path", "$name=; Max-Age=0") }
             }
         }
     }
-    seed(JwcClient.AUTH_HOST, session.authCookie)
-    seed(JwcClient.JW_HOST, session.jwCookie)
     manager.flush()
 }
 
@@ -191,6 +215,7 @@ fun LoginScreen(
     onLoggedIn: (JwcSession) -> Boolean,
     autoLogin: Boolean = false,
     savedSession: JwcSession? = null,
+    onSessionRejected: () -> Unit = {},
 ) {
     val colors = AppTheme.colors
     val context = LocalContext.current
@@ -203,11 +228,18 @@ fun LoginScreen(
     var showManualContinue by remember { mutableStateOf(false) }
     val finished = remember { booleanArrayOf(false) }
     val loginUrlLoaded = remember { booleanArrayOf(false) }
+    // 教务对失效会话会回“访问受限 / 未授权的访问”的页面（HTTP 200），这种页面里的会话是假的。
+    var blockedPage by remember { mutableStateOf(false) }
+    val bounceCount = remember { intArrayOf(0) }
+    val forbiddenCount = remember { intArrayOf(0) }
+    // 被学校踢下线后要一直提示“请重新登录”，别让页面跳转把它冲掉。
+    var keepNotice by remember { mutableStateOf(false) }
     var loginUrl by remember { mutableStateOf<String?>(null) }
     val capturedStudentId = remember { AtomicReference("") }
     val webView = remember(context) { WebView(context) }
     val currentOnLoggedIn by rememberUpdatedState(onLoggedIn)
     val currentOnClose by rememberUpdatedState(onClose)
+    val currentOnRejected by rememberUpdatedState(onSessionRejected)
 
     LaunchedEffect(Unit) {
         loginUrl = withContext(Dispatchers.IO) { JwcClient.resolveWebLoginUrl() }
@@ -218,7 +250,7 @@ fun LoginScreen(
     }
 
     val tryFinish: () -> Unit = {
-        if (!finished[0]) {
+        if (!finished[0] && !blockedPage) {
             val manager = CookieManager.getInstance()
             val session = collectSession()
             if (!session.hasJwcSession()) {
@@ -230,6 +262,7 @@ fun LoginScreen(
             } else {
                 manager.flush()
                 hasSession = true
+                keepNotice = false
                 if (currentOnLoggedIn(session)) {
                     finished[0] = true
                 } else {
@@ -247,10 +280,8 @@ fun LoginScreen(
             val session = collectJwcSession(capturedStudentId.get())
             if (session.hasJwcSession()) {
                 hasSession = true
-                if (landedOnJwc || isJwcAuthenticatedLanding(currentUrl)) {
-                    landedOnJwc = true
-                    tryFinish()
-                }
+                // 只有确认落在真正的教务页（不是“访问受限”）才收尾，否则会在坏会话上打转。
+                if (landedOnJwc && !blockedPage) tryFinish()
             }
         }
     }
@@ -356,10 +387,7 @@ fun LoginScreen(
                                 val target = url.orEmpty()
                                 currentUrl = target
                                 if (isAuthHost(target) || isJwcHost(target)) {
-                                    errorText = ""
-                                }
-                                if (isJwcAuthenticatedLanding(target)) {
-                                    landedOnJwc = true
+                                    if (!keepNotice) errorText = ""
                                 }
                             }
 
@@ -375,29 +403,63 @@ fun LoginScreen(
                                 val target = url.orEmpty()
                                 currentUrl = target
                                 if (isAuthHost(target)) {
+                                    // 学校统一身份认证把这次会话停用了（同一账号在别处登录、或学校踢下线），
+                                    // 会直接甩一张 /iam/forbidden?reason=SessionInactivated。这时旧票据已经作废，
+                                    // 必须把两边的 Cookie 都清掉，才会回到真正的账号密码表单。
+                                    if (isAuthForbiddenPage(target)) {
+                                        hasSession = false
+                                        blockedPage = false
+                                        landedOnJwc = false
+                                        if (forbiddenCount[0] < 2) {
+                                            forbiddenCount[0] += 1
+                                            keepNotice = true
+                                            currentOnRejected()
+                                            CookieManager.getInstance().let { manager ->
+                                                clearHostCookies(manager, JwcClient.AUTH_HOST, AUTH_COOKIE_PATHS)
+                                                clearHostCookies(manager, JwcClient.JW_HOST, JW_COOKIE_PATHS)
+                                            }
+                                            errorText = NOTICE_SESSION_INACTIVATED
+                                            view?.loadUrl(loginUrl ?: JwcClient.WEB_LOGIN_URL)
+                                        } else {
+                                            keepNotice = true
+                                            errorText = NOTICE_SESSION_INACTIVATED
+                                        }
+                                        return
+                                    }
                                     view?.evaluateJavascript(CAPTURE_JWC_USERNAME_JS, null)
                                     view?.evaluateJavascript(KEEP_CAS_SESSION_JS, null)
                                     authFormVisible = isAuthLoginPage(target)
-                                } else {
-                                    authFormVisible = false
+                                    blockedPage = false
+                                    return
                                 }
-                                if (isJwcAuthenticatedLanding(target)) {
-                                    landedOnJwc = true
-                                }
-                                val session = collectSession()
-                                hasSession = session.hasJwcSession()
-                                if (!finished[0] && hasSession && landedOnJwc) {
-                                    tryFinish()
+                                authFormVisible = false
+                                if (!isJwcHost(target)) return
+                                // 教务对失效会话常直接回“访问受限 / 未授权的访问”的 200 页面，
+                                // 这种时候页面上其实没登录，必须退回统一身份认证重新换票。
+                                view?.evaluateJavascript(DETECT_BLOCKED_PAGE_JS) { raw ->
+                                    val text = raw.orEmpty()
+                                    val blocked = BLOCKED_PAGE_MARKERS.any { text.contains(it) }
+                                    blockedPage = blocked
+                                    if (blocked) {
+                                        hasSession = false
+                                        landedOnJwc = false
+                                        if (bounceCount[0] < 2) {
+                                            bounceCount[0] += 1
+                                            view?.loadUrl(loginUrl ?: JwcClient.WEB_LOGIN_URL)
+                                        } else {
+                                            errorText = "教务会话已失效，请点“登录并同步”重新登录。"
+                                        }
+                                    } else {
+                                        landedOnJwc = true
+                                        val session = collectSession()
+                                        hasSession = session.hasJwcSession()
+                                        if (!finished[0] && hasSession) tryFinish()
+                                    }
                                 }
                             }
 
                             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-                                val target = url.orEmpty()
-                                currentUrl = target
-                                if (isJwcAuthenticatedLanding(target)) {
-                                    landedOnJwc = true
-                                    if (collectSession().hasJwcSession()) tryFinish()
-                                }
+                                currentUrl = url.orEmpty()
                             }
 
                             override fun onReceivedError(
@@ -486,11 +548,32 @@ private fun isAuthLoginPage(url: String): Boolean {
     return path.contains("login")
 }
 
-private fun isJwcAuthenticatedLanding(url: String): Boolean {
-    if (url.isBlank()) return false
-    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
-    val host = uri.host?.lowercase().orEmpty()
-    if (host != JwcClient.JW_HOST) return false
-    val path = uri.path.orEmpty().lowercase()
-    return !path.contains("login")
+/** 学校统一身份认证的“会话已停用 / 无权限”页面，旧票据在服务端已经失效。 */
+private fun isAuthForbiddenPage(url: String): Boolean {
+    if (!isAuthHost(url)) return false
+    val path = runCatching { Uri.parse(url).path }.getOrNull().orEmpty().lowercase()
+    return path.contains("forbidden") || path.contains("iam/")
+}
+
+/** 把某个学校域名下的 Cookie 逐条作废（不用 removeAllCookies，学习通的登录状态得留着）。 */
+private fun clearHostCookies(manager: CookieManager, host: String, paths: List<String>) {
+    val names = LinkedHashSet<String>()
+    for (path in paths) {
+        for (scheme in listOf("https", "http")) {
+            val header = runCatching { manager.getCookie("$scheme://$host$path") }.getOrNull().orEmpty()
+            for (part in header.split(';')) {
+                val name = part.substringBefore('=').trim()
+                if (name.isNotEmpty()) names.add(name)
+            }
+        }
+    }
+    // 学校可能用主机名 Cookie，也可能用 .lzzy.net 的域 Cookie，两种写法都要删干净。
+    val variants = listOf("", "; Domain=.lzzy.net", "; Path=/", "; Path=/; Domain=.lzzy.net")
+    for (name in names) {
+        for (suffix in variants) {
+            runCatching { manager.setCookie("https://$host/", "$name=; Max-Age=0$suffix") }
+            runCatching { manager.setCookie("http://$host/", "$name=; Max-Age=0$suffix") }
+        }
+    }
+    manager.flush()
 }
