@@ -1,16 +1,18 @@
 {
-  "versionCode": 10306,
-  "versionName": "1.0.3.6",
+  "versionCode": 10308,
+  "versionName": "1.0.3.8",
   "apkUrls": [
-    "https://gitee.com/starrycore/today-course/releases/download/v1.0.3.6/TodayCourse-1.0.3.6.apk",
-    "https://github.com/shmilycore/TodayCourse/releases/download/v1.0.3.6/TodayCourse-1.0.3.6.apk"
+    "https://gitee.com/starrycore/today-course/releases/download/v1.0.3.8/TodayCourse-1.0.3.8.apk",
+    "https://github.com/shmilycore/TodayCourse/releases/download/v1.0.3.8/TodayCourse-1.0.3.8.apk"
   ],
-  "sha256": "3fe6255ce52723180712ea0bd477790b93c26f79cc611a78f97b705cea25d54d",
+  "sha256": "84b2700ed49e7a9b55173de01230d606fc775d893983f5df50461727bad6b6bd",
   "size": 30976876,
   "changelog": [
-    "修复教务登录页有时一直转圈、最后停在 ERR_CONNECTION_TIMED_OUT 的问题：现在先对 443 与 80 各做一次短超时探活，按能连上的端口选择 HTTPS 公网入口或 HTTP 校内入口，流量和校园网都能进。",
-    "登录页主文档加载失败时自动换另一个入口再试一次，不再把用户直接丢在超时页；两个入口都不通才显示原来的错误提示。",
-    "版本号提升为 1.0.3.6，版本代码 10306；关于页版本计数为 34。"
+    "修好登录页白屏：以前靠 TCP 端口探活挑入口，端口连得上但页面打不开（被 WAF 吊住）时就一直白屏；现在按校内 / 校外直接选入口，另一个自动备用。",
+    "登录页加了 10 秒看门狗与空白页检测：页面没画出表单就自动换入口，两个都不行会明确提示并给出“重试”。",
+    "学校证书链对不上时不再静默白屏：只对两个教务域名放行 SSL 错误继续加载，其他网站照旧拦截。",
+    "第一次登录不再误报“学校已停用上一次的登录状态”；“已经登录成功但页面停在这里”提示只在真的检测到会话时出现。",
+    "版本号提升为 1.0.3.8，版本代码 10308；关于页版本计数为 36。"
   ],
   "publishedAt": "2026-12-26"
 }

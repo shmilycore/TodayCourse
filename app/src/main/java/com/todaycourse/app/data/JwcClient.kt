@@ -12,8 +12,6 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import java.io.IOException
 import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.time.LocalDate
@@ -526,7 +524,6 @@ private fun looksLoginExpired(body: String, finalUrl: String): Boolean {
         const val AUTH_HOST = "authserver.lzzy.net"
         const val JW_HOST = "zfjw.lzzy.net"
         private val ALLOWED_HOSTS = setOf(AUTH_HOST, JW_HOST)
-        private const val PORT_PROBE_TIMEOUT_MS = 1200
         private const val AUTH_ORIGIN = "http://$AUTH_HOST"
         private const val JW_ORIGIN = "http://$JW_HOST"
         private const val SERVICE = "$JW_ORIGIN/sso/jziotlogin"
@@ -556,36 +553,18 @@ private fun looksLoginExpired(body: String, finalUrl: String): Boolean {
         }
 
         /**
-         * 登录页的候选入口：先按端口探活选一个最可能连得上的，另一个留作失败时的备用。
-         * 同一个域名在校内解析到内网地址、在校外解析到公网地址，两边的端口开法也不一样，
-         * 单看地址类型会选错——探一下 443 / 80 谁开着，比猜可靠。
+         * 登录页的候选入口：按解析到的地址先挑一个，另一个留作备用。
+         * 校内解析到内网地址走 HTTP，校外解析到公网地址走 HTTPS。
+         * 注意这里只做 DNS 判断、不做端口探活：TCP 连得上不等于页面真能打开
+         * （WAF 会收下连接再吊死请求），探活反而会选中一个“能连不能看”的入口，
+         * 换入口由登录页的加载超时与空白页检测来兜底。
          */
         fun webLoginCandidates(): List<String> {
-            val preferred = pickWebLoginUrl()
+            val addresses = runCatching { InetAddress.getAllByName(AUTH_HOST).toList() }.getOrDefault(emptyList())
+            val preferred = webLoginUrlFor(addresses)
             val backup = if (preferred == WEB_LOGIN_URL) WEB_LOGIN_URL_HTTP else WEB_LOGIN_URL
             return listOf(preferred, backup)
         }
-
-        private fun pickWebLoginUrl(): String {
-            val addresses = runCatching { InetAddress.getAllByName(AUTH_HOST).toList() }.getOrDefault(emptyList())
-            if (addresses.isEmpty()) return WEB_LOGIN_URL
-            if (isPortOpen(443)) return WEB_LOGIN_URL
-            if (isPortOpen(80)) return WEB_LOGIN_URL_HTTP
-            return webLoginUrlFor(addresses)
-        }
-
-        /** 短超时探一次端口，别让登录页在这儿干等。 */
-        private fun isPortOpen(port: Int): Boolean = runCatching {
-            val addresses = InetAddress.getAllByName(AUTH_HOST)
-            addresses.any { address ->
-                runCatching {
-                    Socket().use { socket ->
-                        socket.connect(InetSocketAddress(address, port), PORT_PROBE_TIMEOUT_MS)
-                        true
-                    }
-                }.getOrDefault(false)
-            }
-        }.getOrDefault(false)
         private val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 TodayCourse/${BuildConfig.VERSION_NAME}"
     }

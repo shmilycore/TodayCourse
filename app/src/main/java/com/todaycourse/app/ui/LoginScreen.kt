@@ -2,8 +2,10 @@ package com.todaycourse.app.ui
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.net.http.SslError
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -20,10 +22,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -128,6 +132,24 @@ private const val DETECT_BLOCKED_PAGE_JS = """
   try { return document.body ? document.body.innerText.slice(0, 300) : ''; } catch (e) { return ''; }
 })();
 """
+
+/**
+ * 判断登录页到底有没有画出表单。学校入口有时会“加载完成但一片空白”（TLS 被掐、WAF 返回空页、
+ * 内网地址只剩一个空壳），这种情况 onPageFinished 照样会回调，不查一下就会把用户晾在白屏上。
+ */
+private const val DETECT_LOGIN_FORM_JS = """
+(function () {
+  try {
+    var form = document.querySelector('form#casLoginForm, input[type="password"], input#username');
+    if (form) return 'form';
+    var text = document.body && document.body.innerText ? document.body.innerText.trim() : '';
+    return 'blank:' + text.length;
+  } catch (e) { return 'blank:0'; }
+})();
+"""
+
+/** 登录页多久还没画出表单就换入口 / 报错，别让用户对着白屏干等。 */
+private const val PAGE_WATCHDOG_MS = 10_000L
 
 private val BLOCKED_PAGE_MARKERS = listOf("访问受限", "未授权的访问", "登录已超时", "请重新登录")
 
@@ -239,6 +261,15 @@ fun LoginScreen(
     val loginCandidates = remember { mutableStateOf<List<String>>(emptyList()) }
     val loginAttempt = remember { intArrayOf(0) }
     val fellBackToBackup = remember { booleanArrayOf(false) }
+    // 每次显式加载（首次打开 / 换入口 / 重试）都换一个序号，用来重挂“白屏看门狗”。
+    var loadSeq by remember { mutableIntStateOf(0) }
+    var switchingEntry by remember { mutableStateOf(false) }
+    // 页面是否已经真的开始画内容：只有“一直画不出来”才该被看门狗打断，
+    // 慢网但已经在渲染的页面别去抢它。
+    val pageCommitted = remember { booleanArrayOf(false) }
+    // 登录表单是否真的画出来了：子框架也会回调 onPageFinished，authFormVisible 会被这些回调冲掉，
+    // 所以单独记一个“表单已出现”，用它决定要不要显示“重试”。
+    var formRendered by remember { mutableStateOf(false) }
     val capturedStudentId = remember { AtomicReference("") }
     val webView = remember(context) { WebView(context) }
     val currentOnLoggedIn by rememberUpdatedState(onLoggedIn)
@@ -249,6 +280,30 @@ fun LoginScreen(
         val candidates = withContext(Dispatchers.IO) { JwcClient.webLoginCandidates() }
         loginCandidates.value = candidates
         loginUrl = candidates.firstOrNull() ?: JwcClient.WEB_LOGIN_URL
+    }
+
+    // 显式加载某个入口：序号 +1，看门狗重新开始计时。
+    val loadCandidate: (String) -> Unit = { url ->
+        loginUrl = url
+        loading = true
+        errorText = ""
+        switchingEntry = false
+        formRendered = false
+        loadSeq += 1
+        webView.stopLoading()
+        webView.loadUrl(url)
+    }
+
+    // 用户点“重试”：回到第一个入口，把换线标记清掉，重新来一遍。
+    val retryLogin: () -> Unit = {
+        if (!finished[0]) {
+            fellBackToBackup[0] = false
+            hasSession = false
+            landedOnJwc = false
+            blockedPage = false
+            keepNotice = false
+            loadCandidate(loginCandidates.value.firstOrNull() ?: JwcClient.WEB_LOGIN_URL)
+        }
     }
 
     val collectSession: () -> JwcSession = {
@@ -295,6 +350,24 @@ fun LoginScreen(
     LaunchedEffect(Unit) {
         delay(12_000)
         if (!finished[0]) showManualContinue = true
+    }
+
+    // 白屏看门狗：10 秒还没画出登录表单，先换另一个入口，再不行就明确报错并给“重试”。
+    LaunchedEffect(loadSeq) {
+        if (loadSeq == 0) return@LaunchedEffect
+        delay(PAGE_WATCHDOG_MS)
+        if (finished[0] || hasSession || authFormVisible || pageCommitted[0]) return@LaunchedEffect
+        val candidates = loginCandidates.value
+        if (candidates.size > 1 && !fellBackToBackup[0]) {
+            fellBackToBackup[0] = true
+            switchingEntry = true
+            errorText = ""
+            loadCandidate(candidates[1])
+        } else {
+            loading = false
+            switchingEntry = false
+            errorText = "登录页没有打开，可能是网络或学校入口临时不可用，点下面的“重试”再试一次。"
+        }
     }
 
     DisposableEffect(webView) {
@@ -346,6 +419,7 @@ fun LoginScreen(
                         "教务登录已过期，请在此页面重新登录；登录成功后会自动继续同步。"
                     authFormVisible ->
                         "请在页面中登录学校统一身份认证；登录成功后会自动读取课表、考试和成绩。"
+                    switchingEntry -> "正在换一个入口重新打开登录页…"
                     autoLogin -> "正在自动登录教务…若学校要求重新认证，请在此页面完成登录。"
                     loading -> "正在打开学校统一身份认证…"
                     else -> "请在页面中登录学校统一身份认证；登录成功后会自动读取课表、考试和成绩。"
@@ -358,6 +432,20 @@ fun LoginScreen(
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
             )
+
+            if (errorText.isNotBlank() && !finished[0] && !formRendered) {
+                Text(
+                    text = "重试",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.card)
+                        .clickable { retryLogin() }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    color = colors.accent,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
 
             AndroidView(
                 modifier = Modifier
@@ -390,6 +478,7 @@ fun LoginScreen(
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                                 loading = true
+                                pageCommitted[0] = false
                                 val target = url.orEmpty()
                                 currentUrl = target
                                 if (isAuthHost(target) || isJwcHost(target)) {
@@ -398,6 +487,7 @@ fun LoginScreen(
                             }
 
                             override fun onPageCommitVisible(view: WebView?, url: String?) {
+                                pageCommitted[0] = true
                                 if (isAuthHost(url.orEmpty())) {
                                     view?.evaluateJavascript(CAPTURE_JWC_USERNAME_JS, null)
                                     view?.evaluateJavascript(KEEP_CAS_SESSION_JS, null)
@@ -418,17 +508,20 @@ fun LoginScreen(
                                         landedOnJwc = false
                                         if (forbiddenCount[0] < 2) {
                                             forbiddenCount[0] += 1
-                                            keepNotice = true
+                                            // 第一次用（本机没存过会话）时这就是“还没登录”，不是被学校踢下线，
+                                            // 别拿“停用上一次登录状态”去吓人，直接回到干净的登录表单。
+                                            keepNotice = savedSession != null
                                             currentOnRejected()
                                             CookieManager.getInstance().let { manager ->
                                                 clearHostCookies(manager, JwcClient.AUTH_HOST, AUTH_COOKIE_PATHS)
                                                 clearHostCookies(manager, JwcClient.JW_HOST, JW_COOKIE_PATHS)
                                             }
-                                            errorText = NOTICE_SESSION_INACTIVATED
+                                            errorText = if (savedSession != null) NOTICE_SESSION_INACTIVATED else ""
+                                            formRendered = false
                                             view?.loadUrl(loginUrl ?: JwcClient.WEB_LOGIN_URL)
                                         } else {
-                                            keepNotice = true
-                                            errorText = NOTICE_SESSION_INACTIVATED
+                                            keepNotice = savedSession != null
+                                            errorText = if (savedSession != null) NOTICE_SESSION_INACTIVATED else ""
                                         }
                                         return
                                     }
@@ -436,6 +529,31 @@ fun LoginScreen(
                                     view?.evaluateJavascript(KEEP_CAS_SESSION_JS, null)
                                     authFormVisible = isAuthLoginPage(target)
                                     blockedPage = false
+                                    // 页面“加载完成”但其实是白屏（TLS 被掐、WAF 回空页、内网只剩空壳）时，
+                                    // 学校入口会把用户晾在没有任何输入框的白页上，这里查一次真实 DOM。
+                                    if (authFormVisible) {
+                                        view?.evaluateJavascript(DETECT_LOGIN_FORM_JS) { raw ->
+                                            val result = raw.orEmpty().trim().trim('"')
+                                            if (!result.startsWith("blank:")) {
+                                                formRendered = true
+                                                return@evaluateJavascript
+                                            }
+                                            val length = result.removePrefix("blank:").toIntOrNull() ?: 0
+                                            if (length >= 40) return@evaluateJavascript
+                                            val candidates = loginCandidates.value
+                                            if (!fellBackToBackup[0] && candidates.size > 1) {
+                                                fellBackToBackup[0] = true
+                                                switchingEntry = true
+                                                errorText = ""
+                                                loadCandidate(candidates[1])
+                                            } else {
+                                                authFormVisible = false
+                                                loading = false
+                                                switchingEntry = false
+                                                errorText = "登录页没有显示出来，可能是学校入口临时不可用，点下面的“重试”再试一次。"
+                                            }
+                                        }
+                                    }
                                     return
                                 }
                                 authFormVisible = false
@@ -478,15 +596,34 @@ fun LoginScreen(
                                     val candidates = loginCandidates.value
                                     if (!fellBackToBackup[0] && candidates.size > 1) {
                                         fellBackToBackup[0] = true
-                                        val next = candidates[1]
-                                        loginUrl = next
+                                        switchingEntry = true
                                         loading = true
                                         errorText = ""
-                                        view?.loadUrl(next)
+                                        loadCandidate(candidates[1])
                                         return
                                     }
                                     loading = false
-                                    errorText = "无法打开教务页面，请检查网络连接后重试。"
+                                    switchingEntry = false
+                                    errorText = "无法打开教务页面，请检查网络连接后点“重试”。"
+                                }
+                            }
+
+                            /**
+                             * 学校服务器会换证书、也会让内网地址直接拿 IP 访问，证书链在这些情况下对不上，
+                             * WebView 默认直接取消请求 → 一片白屏，而且不走 onReceivedError。
+                             * 只对两个教务域名放行，其他站点照旧拦截。
+                             */
+                            @SuppressLint("WebViewClientOnReceivedSslError")
+                            override fun onReceivedSslError(
+                                view: WebView?,
+                                handler: SslErrorHandler?,
+                                error: SslError?,
+                            ) {
+                                val host = runCatching { error?.url.orEmpty().toUri().host }.getOrNull()?.lowercase()
+                                if (host == JwcClient.AUTH_HOST || host == JwcClient.JW_HOST) {
+                                    handler?.proceed()
+                                } else {
+                                    handler?.cancel()
                                 }
                             }
 
@@ -512,12 +649,13 @@ fun LoginScreen(
                             // 先把上次登录的 Cookie 放回 WebView，统一身份认证认这张票就会直接放行。
                             restoreSessionCookies(savedSession)
                             view.loadUrl(url)
+                            loadSeq += 1
                         }
                     }
                 },
             )
 
-            if (showManualContinue && !finished[0]) {
+            if (showManualContinue && !finished[0] && hasSession) {
                 Text(
                     text = "已经登录成功但页面停在这里？点这里继续",
                     modifier = Modifier
