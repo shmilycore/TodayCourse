@@ -235,6 +235,10 @@ fun LoginScreen(
     // 被学校踢下线后要一直提示“请重新登录”，别让页面跳转把它冲掉。
     var keepNotice by remember { mutableStateOf(false) }
     var loginUrl by remember { mutableStateOf<String?>(null) }
+    // 教务入口有两个（HTTPS 公网、HTTP 校内），探活选出来的那个打不开时自动换另一个再试一次。
+    val loginCandidates = remember { mutableStateOf<List<String>>(emptyList()) }
+    val loginAttempt = remember { intArrayOf(0) }
+    val fellBackToBackup = remember { booleanArrayOf(false) }
     val capturedStudentId = remember { AtomicReference("") }
     val webView = remember(context) { WebView(context) }
     val currentOnLoggedIn by rememberUpdatedState(onLoggedIn)
@@ -242,7 +246,9 @@ fun LoginScreen(
     val currentOnRejected by rememberUpdatedState(onSessionRejected)
 
     LaunchedEffect(Unit) {
-        loginUrl = withContext(Dispatchers.IO) { JwcClient.resolveWebLoginUrl() }
+        val candidates = withContext(Dispatchers.IO) { JwcClient.webLoginCandidates() }
+        loginCandidates.value = candidates
+        loginUrl = candidates.firstOrNull() ?: JwcClient.WEB_LOGIN_URL
     }
 
     val collectSession: () -> JwcSession = {
@@ -468,6 +474,17 @@ fun LoginScreen(
                                 error: android.webkit.WebResourceError?,
                             ) {
                                 if (request?.isForMainFrame == true) {
+                                    // 入口选错时别把用户丢在超时页：换另一个入口再试一次。
+                                    val candidates = loginCandidates.value
+                                    if (!fellBackToBackup[0] && candidates.size > 1) {
+                                        fellBackToBackup[0] = true
+                                        val next = candidates[1]
+                                        loginUrl = next
+                                        loading = true
+                                        errorText = ""
+                                        view?.loadUrl(next)
+                                        return
+                                    }
                                     loading = false
                                     errorText = "无法打开教务页面，请检查网络连接后重试。"
                                 }
