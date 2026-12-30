@@ -79,7 +79,7 @@ fun GradesScreen(
             item(key = "grades-empty") {
                 EmptyStateCard(
                     title = "教务成绩",
-                    body = "从教务同步本学期的成绩，也可以在设置“登录学习通”读取线上课程成绩。所有成绩与统计都在本机计算，不会上传到任何服务器。",
+                    body = "从教务同步本学期的成绩，也可以在上方同步学习通的线上课程成绩。所有成绩与统计都在本机计算，不会上传到任何服务器。",
                     actionLabel = "从教务同步",
                     onAction = onOpenLogin,
                 )

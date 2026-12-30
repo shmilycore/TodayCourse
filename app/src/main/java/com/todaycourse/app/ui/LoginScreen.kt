@@ -37,6 +37,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.todaycourse.app.data.JwcClient
 import com.todaycourse.app.data.JwcSession
 import com.todaycourse.app.ui.theme.AppTheme
+import com.todaycourse.app.ui.theme.NewYearBadge
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -399,6 +400,10 @@ fun LoginScreen(
                             tint = colors.inkSoft,
                         )
                     }
+                },
+                actions = {
+                    // 「新岁红」主题的顶栏小签；其他主题下不渲染，不占位。
+                    NewYearBadge(modifier = Modifier.padding(end = 12.dp))
                 },
             )
         },

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#2563EB</color>
+    <!-- 可选图标「新岁」的朱砂红底，与设计稿 C4 定稿一致。 -->
+    <color name="ic_launcher_newyear_background">#B4232A</color>
 </resources>

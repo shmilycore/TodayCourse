@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 「新岁」图标（C4 定稿）：朱砂红底上的白纸课表，右上角一枚白边红圆章，章内是香槟金羊角。 -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M40,28 H68 A6,6 0 0 1 74,34 V74 A6,6 0 0 1 68,80 H40 A6,6 0 0 1 34,74 V34 A6,6 0 0 1 40,28 Z" />
+    <path android:fillColor="#B4232A"
+        android:pathData="M41,38 H67 V41.5 H41 Z" />
+    <path android:strokeColor="#B4232A" android:strokeWidth="2.4" android:strokeLineCap="round"
+        android:pathData="M41.5,48 L66.5,48 M41.5,57.5 L66.5,57.5 M41.5,67 L66.5,67 M50,45.5 L50,72 M58,45.5 L58,72" />
+    <path android:fillColor="#B4232A"
+        android:pathData="M50.20,62.00 a3.80,3.80 0 1,0 7.60,0 a3.80,3.80 0 1,0 -7.60,0" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M59.20,40.60 a8.40,8.40 0 1,0 16.80,0 a8.40,8.40 0 1,0 -16.80,0" />
+    <path android:fillColor="#B4232A"
+        android:pathData="M60.40,40.60 a7.20,7.20 0 1,0 14.40,0 a7.20,7.20 0 1,0 -14.40,0" />
+    <path android:strokeColor="#F6DAA4" android:strokeWidth="0.71" android:strokeLineCap="round"
+        android:pathData="M67.6,44.835724704516785 L67.6,38.66306056225614 M67.6,38.66306056225614 L65.95040872060275,36.36427529548322 M67.6,38.66306056225614 L69.24959127939724,36.36427529548322 M66.43917650709082,37.04539685600853 L64.29017491682231,38.136255605287346 M68.76082349290917,37.04539685600853 L70.90982508317768,38.136255605287346 M64.74248220310865,40.42439834767707 L70.45751779689134,40.42439834767707 M64.74248220310865,42.34005273665451 L70.45751779689134,42.34005273665451" />
+</vector>

@@ -38,7 +38,9 @@ object TimeSlots {
 }
 
 object TimetableSections {
-    const val AfternoonStartPeriod = 5
+    // 上午到第 5 节（11:35–12:15）为止，第 6 节（14:30）起算下午：
+    // 分隔行因此落在 12:15 下面，而不是把 11:35 那节划到下午。
+    const val AfternoonStartPeriod = 6
     const val EveningStartPeriod = 10
 }
 

@@ -140,6 +140,8 @@ class AppController(context: Context) {
 
     init {
         restoreUpdateDownload()
+        // 启动时让桌面别名与本地保存的图标选项保持一致（正常一致时不会触发任何系统调用）。
+        runCatching { AppIconSwitcher.apply(appContext, state.appIcon) }
     }
 
     private fun persist(next: AppState) {
@@ -155,6 +157,20 @@ class AppController(context: Context) {
     fun setScheduleTheme(id: String) {
         val safe = ScheduleThemeCatalog.normalize(id)
         if (safe != state.scheduleTheme) persist(state.copy(scheduleTheme = safe))
+    }
+
+    /** 底栏界面效果：default 走原 Miuix 底栏，liquid 走 Liquid Glass 底栏。 */
+    fun setEffectMode(key: String) {
+        val safe = EffectModeKeys.normalize(key)
+        if (safe != state.effectMode) persist(state.copy(effectMode = safe))
+    }
+
+    /** 桌面应用图标：default 保留原来的蓝色课表图标，new_year 换成红底羊角章的「新岁」图标。 */
+    fun setAppIcon(key: String) {
+        val safe = AppIconKeys.normalize(key)
+        if (safe == state.appIcon) return
+        runCatching { AppIconSwitcher.apply(appContext, safe) }
+        persist(state.copy(appIcon = safe))
     }
 
     /** Stores the WebView cookie encrypted on device after the user finishes Chaoxing login. */
@@ -757,6 +773,8 @@ class AppController(context: Context) {
         store.wipe()
         state = fresh
         runCatching { store.save(fresh) }
+        // 清除本地数据也把桌面图标还原成默认样式。
+        runCatching { AppIconSwitcher.apply(appContext, AppIconKeys.Default) }
     }
 
     private fun normalizeToMonday(dateIso: String): String? {

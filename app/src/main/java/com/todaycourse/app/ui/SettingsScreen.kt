@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -53,10 +54,13 @@ import androidx.compose.ui.unit.sp
 import com.todaycourse.app.BuildConfig
 import com.todaycourse.app.R
 import com.todaycourse.app.data.AppController
+import com.todaycourse.app.data.AppIconKeys
 import com.todaycourse.app.data.AppState
+import com.todaycourse.app.data.EffectModeKeys
 import com.todaycourse.app.data.UpdatePhase
 import com.todaycourse.app.data.formatUpdateSize
 import com.todaycourse.app.ui.theme.AppTheme
+import com.todaycourse.app.ui.theme.NewYearBadge
 import com.todaycourse.app.ui.theme.ScheduleTheme
 import com.todaycourse.app.ui.theme.ScheduleThemes
 import kotlinx.coroutines.CancellationException
@@ -824,6 +828,52 @@ private fun AppearanceDetail(controller: AppController) {
             lineHeight = 18.sp,
         )
         CardDivider()
+        Text(
+            text = "悬浮底栏效果",
+            // 与卡片内其它标题、说明同一左边缘（卡片内边距 + 4dp），避免分节标题比正文偏左。
+            modifier = Modifier.padding(start = 4.dp),
+            color = colors.ink,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Text(
+            text = when {
+                android.os.Build.VERSION.SDK_INT >= 33 ->
+                    "只改变底部悬浮栏的样式，顶栏、卡片、开关和弹窗等其他界面保持原样。"
+                android.os.Build.VERSION.SDK_INT >= 31 ->
+                    "只改变底部悬浮栏的样式，顶栏、卡片、开关和弹窗等其他界面保持原样。\n" +
+                        "当前系统（Android 12）只有模糊、没有实时折射，玻璃底栏会缺少折射与色散，" +
+                        "完整效果需要 Android 13 及以上。"
+                else ->
+                    "只改变底部悬浮栏的样式，顶栏、卡片、开关和弹窗等其他界面保持原样。\n" +
+                        "当前系统（Android 11）不支持实时模糊，玻璃底栏会自动改用默认底栏。"
+            },
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ChoiceChip(
+                text = "默认",
+                selected = state.effectMode == EffectModeKeys.Default,
+                onClick = { controller.setEffectMode(EffectModeKeys.Default) },
+                modifier = Modifier.weight(1f),
+            )
+            ChoiceChip(
+                text = "Liquid Glass",
+                selected = state.effectMode == EffectModeKeys.Liquid,
+                onClick = { controller.setEffectMode(EffectModeKeys.Liquid) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        CardDivider()
         SettingSwitchRow(
             title = "在课表中显示教师和教室",
             detail = "课程块会完整显示任课教师和上课教室，默认关闭。",
@@ -854,13 +904,14 @@ private fun AppearanceDetail(controller: AppController) {
         CardDivider()
         Text(
             text = "主题配色",
+            modifier = Modifier.padding(start = 4.dp),
             color = colors.ink,
             fontSize = 14.sp,
             lineHeight = 20.sp,
             fontWeight = FontWeight.Medium,
         )
         Text(
-            text = "九套自然配色会同步应用到所有页面背景、顶栏、悬浮底栏、开关与按压反馈，并适配浅色与深色模式。",
+            text = "十套自然配色（含新年主题「新岁红」）会同步应用到所有页面背景、顶栏、悬浮底栏、开关与按压反馈，并适配浅色与深色模式。",
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
             color = colors.inkMuted,
             fontSize = 12.sp,
@@ -911,6 +962,123 @@ private fun AppearanceDetail(controller: AppController) {
             color = colors.inkMuted,
             fontSize = 12.sp,
             lineHeight = 18.sp,
+        )
+        CardDivider()
+        Text(
+            text = "应用图标",
+            modifier = Modifier.padding(start = 4.dp),
+            color = colors.ink,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Text(
+            text = "选择桌面上的应用图标。“默认”是原来的蓝色课表图标，“新岁”是朱砂红底加羊角章的节日图标；切换后桌面会在几秒内刷新，没变的话稍等片刻或回到桌面查看。",
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+            color = colors.inkMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppIconOption(
+                label = "默认",
+                selected = state.appIcon == AppIconKeys.Default,
+                foregroundRes = R.drawable.ic_launcher_foreground,
+                background = colorResource(R.color.ic_launcher_background),
+                onClick = { controller.setAppIcon(AppIconKeys.Default) },
+                modifier = Modifier.weight(1f),
+            )
+            AppIconOption(
+                label = "新岁",
+                selected = state.appIcon == AppIconKeys.NewYear,
+                foregroundRes = R.drawable.ic_launcher_newyear_foreground,
+                background = colorResource(R.color.ic_launcher_newyear_background),
+                onClick = { controller.setAppIcon(AppIconKeys.NewYear) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppIconOption(
+    label: String,
+    selected: Boolean,
+    foregroundRes: Int,
+    background: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AppTheme.colors
+    val haptics = LocalAppHaptics.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val boxColor by animateColorAsState(
+        targetValue = when {
+            pressed -> colors.pressed
+            selected -> colors.accentSoft
+            else -> colors.background
+        },
+        animationSpec = tween(90, easing = AppMotion.EaseOut),
+        label = "appIconOptionPressed",
+    )
+    val pressFeedback = remember { SinkFeedback(sinkAmount = 0.97f) }
+    Column(
+        modifier = modifier
+            .pressable(
+                interactionSource = interaction,
+                indication = pressFeedback,
+                delay = null,
+            )
+            .clip(RoundedCornerShape(12.dp))
+            .background(boxColor)
+            .squircleBorder(
+                width = 1.dp,
+                color = if (selected) colors.accent else colors.hairline,
+                cornerRadius = 12.dp,
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+            )
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // 自适应图标的前景是 108dp 画布，真正露在桌面上的只有中央 72dp，预览时放大 1.5 倍裁切。
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(background),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(foregroundRes),
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 1.5f
+                        scaleY = 1.5f
+                    },
+            )
+        }
+        Text(
+            text = label,
+            modifier = Modifier.padding(top = 8.dp),
+            color = if (selected) colors.accent else colors.ink,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         )
     }
 }
@@ -1000,6 +1168,14 @@ private fun ScheduleThemeOption(
                             .background(courseColor.bar),
                     )
                 }
+            }
+            if (theme.id == ScheduleThemes.NewYearId) {
+                // 新岁红卡片：色条下方附一枚小签预览，方便春节前后一眼认出这套主题。
+                NewYearBadge(
+                    modifier = Modifier.padding(top = 6.dp),
+                    forceVisible = true,
+                    compact = true,
+                )
             }
             if (selected) {
                 Text(
@@ -1257,13 +1433,6 @@ private fun AboutDetail(controller: AppController) {
             color = colors.inkSoft,
             fontSize = 13.sp,
             lineHeight = 20.sp,
-        )
-        Text(
-            text = "该软件目前已更新 $ReleasedVersionCount 个版本（含 Beta 未推送）",
-            modifier = Modifier.padding(top = 4.dp),
-            color = colors.inkMuted,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
         )
 
         CardDivider()

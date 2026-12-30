@@ -46,8 +46,18 @@ class FormattingTest {
     }
 
     @Test
+    fun afternoonSectionStartsAfter1215() {
+        // “下午”分隔要落在 12:15（第 5 节结束）之后，也就是第 6 节 14:30 起。
+        assertEquals(6, TimetableSections.AfternoonStartPeriod)
+        assertEquals(12 * 60 + 15, TimeSlots.endMinutes(TimetableSections.AfternoonStartPeriod - 1))
+        assertTrue(
+            TimeSlots.startMinutes(TimetableSections.AfternoonStartPeriod) >
+                TimeSlots.minutesOf("12:15")!!,
+        )
+    }
+
+    @Test
     fun eveningSectionStartsAfter1740() {
-        assertEquals(5, TimetableSections.AfternoonStartPeriod)
         assertEquals(10, TimetableSections.EveningStartPeriod)
         assertEquals(17 * 60 + 40, TimeSlots.endMinutes(TimetableSections.EveningStartPeriod - 1))
         assertTrue(

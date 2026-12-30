@@ -14,13 +14,28 @@ import java.time.YearMonth
 object ScheduleThemeCatalog {
     const val DefaultId = "cobalt"
     const val CatalogVersion = 1
-    val Ids = setOf("cobalt", "mist", "sea", "bamboo", "oat", "sakura", "mint", "sky", "forest")
+    val Ids = setOf("new_year_2027", "cobalt", "mist", "sea", "bamboo", "oat", "sakura", "mint", "sky", "forest")
 
     fun normalize(id: String): String = id.takeIf { it in Ids } ?: DefaultId
 
     /** Moves a state saved before 1.0.2.9 from the old default sky to the new default cobalt. */
     fun migrate(id: String, savedCatalogVersion: Int): String =
         if (savedCatalogVersion < CatalogVersion && id == "sky") DefaultId else normalize(id)
+}
+
+object EffectModeKeys {
+    const val Default = "default"
+    const val Liquid = "liquid"
+
+    fun normalize(key: String?): String = if (key == Liquid) Liquid else Default
+}
+
+/** 桌面应用图标：default 是原来的蓝色课表图标，new_year 是可选的红底羊角章「新岁」图标。 */
+object AppIconKeys {
+    const val Default = "default"
+    const val NewYear = "new_year"
+
+    fun normalize(key: String?): String = if (key == NewYear) NewYear else Default
 }
 
 data class AppState(
@@ -54,6 +69,8 @@ data class AppState(
     val lastSyncMessage: String = "",
     val lastSyncStatus: String = "",
     val chaoxingGradesUpdatedAt: String = "",
+    val effectMode: String = EffectModeKeys.Default,
+    val appIcon: String = AppIconKeys.Default,
 )
 
 /** Academic year + term used by the JWC APIs (xnm = autumn year, xqm = 3 autumn / 12 spring). */
@@ -88,6 +105,8 @@ object AppStateCodec {
         root.put("themeMode", state.themeMode)
         root.put("themeCatalogVersion", ScheduleThemeCatalog.CatalogVersion)
         root.put("scheduleTheme", ScheduleThemeCatalog.normalize(state.scheduleTheme))
+        root.put("effectMode", EffectModeKeys.normalize(state.effectMode))
+        root.put("appIcon", AppIconKeys.normalize(state.appIcon))
         root.put("rememberCredentials", state.rememberCredentials)
         root.put("showCourseDetails", state.showCourseDetails)
         root.put("showCourseBar", state.showCourseBar)
@@ -127,6 +146,8 @@ object AppStateCodec {
                 if (it == "light" || it == "dark") it else "system"
             },
             scheduleTheme = ScheduleThemeCatalog.migrate(root.optString("scheduleTheme"), savedCatalogVersion),
+            effectMode = EffectModeKeys.normalize(root.optString("effectMode", EffectModeKeys.Default)),
+            appIcon = AppIconKeys.normalize(root.optString("appIcon", AppIconKeys.Default)),
             rememberCredentials = root.optBoolean("rememberCredentials", true),
             showCourseDetails = root.optBoolean("showCourseDetails", false),
             showCourseBar = root.optBoolean("showCourseBar", false),

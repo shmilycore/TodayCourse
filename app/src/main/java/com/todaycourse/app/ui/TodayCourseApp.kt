@@ -43,8 +43,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.todaycourse.app.data.AppController
+import com.kyant.backdrop.isRenderEffectSupported
+import com.todaycourse.app.data.EffectModeKeys
+import com.todaycourse.app.ui.glass.GlassBottomBar
+import com.todaycourse.app.ui.glass.GlassTabItem
+import com.todaycourse.app.ui.glass.LocalPageBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop as kyantLayerBackdrop
 import com.todaycourse.app.ui.theme.AppTheme
+import com.todaycourse.app.ui.theme.NewYearBadge
+import com.todaycourse.app.ui.theme.ScheduleThemes
 import com.todaycourse.app.ui.theme.TodayCourseTheme
+import com.todaycourse.app.ui.theme.rememberNewYearBarArt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -82,6 +91,11 @@ private sealed interface RootOverlay {
     data object ChaoxingLogin : RootOverlay
 }
 
+/** 库里的 rememberLayerBackdrop 包一层，调用点读起来更直白。 */
+@Composable
+private fun rememberCkyantLayerBackdrop(): com.kyant.backdrop.backdrops.LayerBackdrop =
+    com.kyant.backdrop.backdrops.rememberLayerBackdrop()
+
 @Composable
 fun TodayCourseApp(controller: AppController) {
     TodayCourseTheme(
@@ -92,7 +106,17 @@ fun TodayCourseApp(controller: AppController) {
         val haptics = remember(view, controller.state.hapticFeedbackEnabled) {
             AppHaptics(view, controller.state.hapticFeedbackEnabled)
         }
-        CompositionLocalProvider(LocalAppHaptics provides haptics) {
+        // 只有切到 Liquid Glass 模式才给底栏提供页面采样层；默认模式完全不挂这层离屏图层。
+        val pageBackdrop = rememberCkyantLayerBackdrop()
+        val liquid = controller.state.effectMode == EffectModeKeys.Liquid
+        // 玻璃底栏依赖 RenderEffect（API 31 / Android 12 起才有真实模糊与折射）。
+        // Android 11 上玻璃层只剩几乎没有内容的透明表面，图标文字会浮在内容上，
+        // 所以这类系统自动回退到和“默认”完全一致的 Miuix 悬浮底栏，也不再挂页面采样层。
+        val liquidSupported = liquid && isRenderEffectSupported()
+        CompositionLocalProvider(
+            LocalAppHaptics provides haptics,
+            LocalPageBackdrop provides if (liquidSupported) pageBackdrop else null,
+        ) {
             TodayCourseRoot(controller = controller)
         }
     }
@@ -101,6 +125,10 @@ fun TodayCourseApp(controller: AppController) {
 @Composable
 private fun TodayCourseRoot(controller: AppController) {
     val colors = AppTheme.colors
+    val pageBackdrop = LocalPageBackdrop.current
+    val liquid = controller.state.effectMode == EffectModeKeys.Liquid
+    // 玻璃底栏依赖 RenderEffect（API 31 / Android 12 起才有真实模糊与折射）；不支持的机型上自动用默认底栏。
+    val liquidSupported = liquid && isRenderEffectSupported()
     val view = LocalView.current
     val haptics = LocalAppHaptics.current
     val scope = rememberCoroutineScope()
@@ -287,6 +315,9 @@ private fun TodayCourseRoot(controller: AppController) {
     // floating navigation bar steps aside until the list is back.
     val settingsDetailTitle = if (tab == MainTab.Settings) settingsChrome.detailTitle else null
     val settingsDetailOpen = settingsDetailTitle != null
+    val glassTabs = remember {
+        MainTab.entries.map { GlassTabItem(icon = it.icon, label = it.label) }
+    }
     val navItems = remember {
         MainTab.entries.map { GlassNavigationItem(icon = it.icon, label = it.label) }
     }
@@ -413,35 +444,67 @@ private fun TodayCourseRoot(controller: AppController) {
                                 }
                             }
                         },
+                        actions = {
+                            // 「新岁红」主题的顶栏小签；其他主题下这枚组件直接不渲染，不占位。
+                            NewYearBadge(modifier = Modifier.padding(end = 4.dp))
+                        },
                     )
                 },
                 bottomBar = {
-                    GlassNavigationBar(
-                        items = navItems,
-                        selectedIndex = safeTabIndex,
-                        onSelect = { selected ->
-                            if (selected != safeTabIndex) {
-                                haptics.tick()
-                                tabIndex = selected
-                            }
-                        },
-                        backdrop = backdrop,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        // Miuix hides the bar by shrinking, fading and blurring it in place and
-                        // brings it back after a short delay, so the reserved height never
-                        // changes and the timetable under it is not re-measured.
-                        visible = !settingsDetailOpen,
-                        selectedColor = colors.accent,
-                        unselectedColor = colors.inkSoft,
-                        indicatorColor = colors.accent.copy(alpha = 0.12f),
-                        indicatorPressedColor = colors.accent.copy(alpha = 0.2f),
-                    )
+                    // 「新岁红」专属的底栏装饰（金线 + 红方扣金羊 + 两侧卷角），只在这套主题下挂载。
+                    val newYearArt = controller.state.scheduleTheme == ScheduleThemes.NewYearId &&
+                        !settingsDetailOpen
+                    if (liquidSupported) {
+                        // Liquid Glass 模式：只把底栏换成 1:1 玻璃底栏，采样页面内容层。
+                        GlassBottomBar(
+                            items = glassTabs,
+                            selectedIndex = safeTabIndex,
+                            onSelect = { selected ->
+                                if (selected != safeTabIndex) {
+                                    haptics.tick()
+                                    tabIndex = selected
+                                }
+                            },
+                            visible = !settingsDetailOpen,
+                            decorateNewYear = newYearArt,
+                        )
+                    } else {
+                        // 默认模式（以及 Android 11 等不支持 RenderEffect 的系统）：与 1.0.3.8 完全一致的 Miuix 悬浮底栏。
+                        GlassNavigationBar(
+                            items = navItems,
+                            selectedIndex = safeTabIndex,
+                            onSelect = { selected ->
+                                if (selected != safeTabIndex) {
+                                    haptics.tick()
+                                    tabIndex = selected
+                                }
+                            },
+                            backdrop = backdrop,
+                            modifier = Modifier
+                                .padding(horizontal = 20.dp)
+                                .then(rememberNewYearBarArt(newYearArt)),
+                            // Miuix hides the bar by shrinking, fading and blurring it in place and
+                            // brings it back after a short delay, so the reserved height never
+                            // changes and the timetable under it is not re-measured.
+                            visible = !settingsDetailOpen,
+                            selectedColor = colors.accent,
+                            unselectedColor = colors.inkSoft,
+                            indicatorColor = colors.accent.copy(alpha = 0.12f),
+                            indicatorPressedColor = colors.accent.copy(alpha = 0.2f),
+                        )
+                    }
                 },
             ) { padding ->
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .layerBackdrop(backdrop)
+                        .then(
+                            // 玻璃底栏要有内容可折，才记录这一层；默认模式不付离屏渲染的钱。
+                            (pageBackdrop as? com.kyant.backdrop.backdrops.LayerBackdrop)?.let {
+                                Modifier.kyantLayerBackdrop(it)
+                            } ?: Modifier
+                        )
                         .background(colors.background),
                 ) {
                     // The timetable is the one page that is expensive to build: three weeks of

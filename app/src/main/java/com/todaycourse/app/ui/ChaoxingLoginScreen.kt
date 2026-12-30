@@ -7,6 +7,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.todaycourse.app.ui.theme.AppTheme
+import com.todaycourse.app.ui.theme.LocalScheduleThemeId
+import com.todaycourse.app.ui.theme.NewYearBadge
+import com.todaycourse.app.ui.theme.ScheduleThemes
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -166,6 +170,18 @@ fun ChaoxingLoginScreen(
                 insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
+        }
+
+        // 「新岁红」主题：标题行下方居中放一枚小签，不挤两侧按钮，其他主题不占位。
+        if (LocalScheduleThemeId.current == ScheduleThemes.NewYearId) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                NewYearBadge()
+            }
         }
 
         Text(

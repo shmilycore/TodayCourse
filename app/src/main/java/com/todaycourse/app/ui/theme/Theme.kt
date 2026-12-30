@@ -106,13 +106,73 @@ private fun barPalette(
     },
 )
 
+/** Same as [palette], but every course block carries its own bar colour as well. */
+private fun tripletPalette(
+    background: Long,
+    surface: Long,
+    text: Long,
+    textSecondary: Long,
+    textMuted: Long,
+    line: Long,
+    accent: Long,
+    accentSoft: Long,
+    accentText: Long,
+    today: Long,
+    vararg courses: Triple<Long, Long, Long>,
+): SchedulePalette = SchedulePalette(
+    background = Color(background),
+    surface = Color(surface),
+    text = Color(text),
+    textSecondary = Color(textSecondary),
+    textMuted = Color(textMuted),
+    line = Color(line),
+    accent = Color(accent),
+    accentSoft = Color(accentSoft),
+    accentText = Color(accentText),
+    today = Color(today),
+    courseColors = courses.map { (paper, ink, bar) ->
+        CourseColor(background = Color(paper), ink = Color(ink), bar = Color(bar))
+    },
+)
+
 /**
- * Nine themes used across the whole app. Light tokens follow the supplied design one-to-one
+ * Ten themes used across the whole app. Light tokens follow the supplied design one-to-one
  * (tinted page backdrop → white cards → tinted course blocks); dark palettes keep the same hue
  * family with lifted surfaces and bright pastel ink so every course title stays above 9:1 contrast.
  */
 object ScheduleThemes {
+    /** 新岁红（New Year 2027）— 第 10 套主题，也是唯一带顶栏小签的主题。 */
+    const val NewYearId: String = "new_year_2027"
+
     val all: List<ScheduleTheme> = listOf(
+        ScheduleTheme(
+            id = NewYearId,
+            name = "新岁红",
+            englishName = "New Year 2027",
+            description = "朱砂暖岁，七色有序。暖米纸底配纯白卡片，朱砂只落在按钮、选中态、顶栏红羊小签与底栏中央红方扣上；七色课程块由朱砂、桂金、松绿、黛蓝、紫棠、绛粉与青瓷青组成。",
+            light = tripletPalette(
+                0xFFFDF8F5, 0xFFFFFFFF, 0xFF261B1B, 0xFF665655, 0xFF958381, 0xFFF1E3DF,
+                0xFFC62828, 0xFFFBEAE7, 0xFFB4232A, 0xFFFAF0EB,
+                Triple(0xFFFCE5E3, 0xFF8C2428, 0xFFD94B44),
+                Triple(0xFFFBF0D4, 0xFF7A5410, 0xFFC9932B),
+                Triple(0xFFE1F1E5, 0xFF205C3B, 0xFF3F8C5D),
+                Triple(0xFFE2ECF8, 0xFF274E7D, 0xFF4B79B0),
+                Triple(0xFFEEE8F8, 0xFF5A4278, 0xFF8266A6),
+                Triple(0xFFFAE6EC, 0xFF8A354D, 0xFFC4637B),
+                Triple(0xFFDEF1EF, 0xFF1E6262, 0xFF3D8E8C),
+            ),
+            dark = tripletPalette(
+                0xFF171212, 0xFF211A1A, 0xFFF5ECEC, 0xFFCBB9B8, 0xFF9B8380, 0xFF3B2B2B,
+                0xFFF06A62, 0xFF3B2022, 0xFFFF9E96, 0xFF2A1B1B,
+                Triple(0xFF3A1D1E, 0xFFF5CECA, 0xFFF5CECA),
+                Triple(0xFF362B19, 0xFFF2DFB7, 0xFFF2DFB7),
+                Triple(0xFF1B3326, 0xFFCCEAD6, 0xFFCCEAD6),
+                Triple(0xFF1D2B3D, 0xFFCBDDF3, 0xFFCBDDF3),
+                Triple(0xFF2D233D, 0xFFDED2F2, 0xFFDED2F2),
+                Triple(0xFF3A2029, 0xFFF3CFDB, 0xFFF3CFDB),
+                Triple(0xFF183233, 0xFFC7EBE9, 0xFFC7EBE9),
+            ),
+        ),
         ScheduleTheme(
             id = "cobalt",
             name = "钴蓝",
@@ -366,9 +426,16 @@ private fun appColorsFrom(palette: SchedulePalette, dark: Boolean): AppColors {
     )
 }
 
-private val lightAppColors = appColorsFrom(ScheduleThemes.default.light, dark = false)
+// 延迟到第一次读取时才解析默认主题：主题目录初始化过程中会回调本文件的 palette 构造函数，
+// 若在类初始化阶段就取 ScheduleThemes.default 会形成循环初始化（单测里第一次访问目录即触发）。
+private val lightAppColors: AppColors by lazy {
+    appColorsFrom(ScheduleThemes.default.light, dark = false)
+}
 
 val LocalAppColors = staticCompositionLocalOf { lightAppColors }
+
+/** 当前生效的主题 ID，供只在特定主题下出现的装饰件（如新岁红顶栏小签）判断显隐。 */
+val LocalScheduleThemeId = staticCompositionLocalOf { ScheduleThemes.default.id }
 
 object AppTheme {
     val colors: AppColors
@@ -498,7 +565,10 @@ fun TodayCourseTheme(
         )
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalAppColors provides c) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalAppColors provides c,
+        LocalScheduleThemeId provides palette.id,
+    ) {
         MiuixTheme(colors = scheme, content = content)
     }
 }

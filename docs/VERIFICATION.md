@@ -1,11 +1,228 @@
 # 构建与验证记录
 
+## 当前构建验证（1.0.4.0：液态玻璃底栏 + 新岁红主题正式版）
+
+> 正式版本，打包与走查已完成，按用户安排计划在 2026-12-31 00:00 推送并发布；汇总 `1.0.3.9.Beta-DPP-LiquidGlass` 至 `1.0.3.17.Beta` 的全部改动，并补入可选应用图标「新岁」。
+
+- 验证日期：2026-12-28（打包与走查）；计划发布时间：2026-12-31 00:00
+- 版本：TodayCourse `1.0.4.0`（版本代码 `10400`）
+- 本地副本：`dist/TodayCourse-1.0.4.0.apk`（31,291,100 字节，SHA-256 `6fe221952c484b8648f16fb720cf7c6105c8d8db6020c00e3c234b0d1a1e3991`；与 `app-release.apk` 哈希一致）
+- 签名：`apksigner verify` V2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`（与 1.0.3.8 正式版一致，可覆盖安装）
+- 自动化：`:app:testDebugUnitTest` 48 条全通过（含 10 套主题色板与对比度校验、应用图标默认值与别名状态校验）、`:app:lintDebug` 0 error、`:app:assembleRelease` 成功。
+- 内容范围：见 `CHANGELOG.md` 的 `1.0.4.0` 小节，主要是液态玻璃悬浮底栏并入正式版、第 10 套主题「新岁红」与顶栏红羊小签 / 底栏方扣装饰、外观页可选应用图标「默认 / 新岁」、时间线“下午”位置、外观页分节标题对齐、成绩页文案、关于页去掉版本计数。
+- 模拟器走查（Android 13，API 33，1080×2400，density 420）：默认 / Liquid Glass 两种底栏切换即时生效；玻璃底栏尺寸与默认底栏一致、选中胶囊离左右边缘各 8dp 且对称；十套主题切换、新岁红小签与底栏装饰正常，无上缘细线、返回无半截帧；外观页“悬浮底栏效果”“主题配色”左边缘与正文一致；关于页不再显示版本计数；成绩页教务说明为新文案。
+- 应用图标走查（同一模拟器，覆盖安装后）：升级后启动器入口为 `MainActivityDefault`、应用抽屉显示原蓝色课表图标；外观页“应用图标”两张预览卡（默认 / 新岁）正常，点“新岁”后启动器入口变为 `MainActivityNewYear`、应用抽屉图标变为朱砂红底羊角章；从该图标冷启动成功（`topResumedActivity=.MainActivityNewYear`），强停重启后外观页仍选中“新岁”；切回“默认”后入口恢复 `MainActivityDefault`、图标恢复蓝色。
+- 更新清单：`update.json` 已改为 `versionCode 10400` / `1.0.4.0`，`sha256`（`6fe22195…1e3991`）与 `size`（`31291100`）与本包一致，`publishedAt` 为 `2026-12-31`。
+- 发布步骤（待 2026-12-31 00:00 执行）：提交并打 `v1.0.4.0` 标签 → Gitee / GitHub 两条历史分别推送 → 双平台创建 Release 并上传 `dist/TodayCourse-1.0.4.0.apk` → 拉 Gitee Raw 的 `update.json` 核对 `versionCode`，对两个 APK 地址发 HEAD 确认 200 且长度一致。
+
+## 历史构建验证（1.0.3.17.Beta：文案与排版小修）
+
+> 本地开发版本，不推送、不发版。三处小修：成绩页教务文案改成“在上方同步学习通”、外观页“界面效果”改名为“悬浮底栏效果”并与卡片内其它标题左对齐、关于页删除“已更新 N 个版本”计数。
+
+- 验证日期：2026-12-28
+- 版本：TodayCourse `1.0.3.17.Beta`（版本代码 `10317`）
+- 本地副本：`dist/TodayCourse-1.0.3.17.Beta.apk`（31,271,800 字节，SHA-256 `db5835e9d38178213535e73da2521b18d293db05abe0f82149718f9f4d60623a`；与 `app-release.apk` 哈希一致）
+- 签名：`apksigner verify` V2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`（与正式版一致，可覆盖安装）
+- 自动化：`:app:testDebugUnitTest` 47 条全通过、`:app:lintDebug` 0 error、`:app:assembleRelease` 成功。
+- 改动范围：
+  - `ui/GradesScreen.kt`：教务成绩空状态说明改为“从教务同步本学期的成绩，也可以在上方同步学习通的线上课程成绩。所有成绩与统计都在本机计算，不会上传到任何服务器。”
+  - `ui/SettingsScreen.kt`（外观页）：分节标题“界面效果”改为“悬浮底栏效果”，并补 `padding(start = 4.dp)`；“主题配色”同步补同样的起始内边距，两个标题与开关标题、说明文字左边缘一致。
+  - `ui/SettingsScreen.kt`（关于页）与 `ui/ReleaseInfo.kt`：删除“该软件目前已更新 N 个版本（含 Beta 未推送）”整行及 `ReleasedVersionCount` 常量（文件一并删除，已无引用）。
+  - 文档：`CHANGELOG.md`、`README.md`、本文件中的版本计数表述全部删除。
+- 模拟器走查（Android 13 模拟器，API 33，1080×2400，density 420）：
+  - 成绩页空状态说明显示新文案，学习通卡片位于其上方。
+  - 外观页“悬浮底栏效果”“主题配色”与说明文字、开关标题左边缘对齐（旧版标题比正文左 4dp）。
+  - 关于页只剩应用名、“版本 1.0.3.17.Beta · 支持 Android 11 至最新版本”、简介与作者信息，版本计数整行消失。
+  - release 包安装后关于页显示“当前版本 1.0.3.17.Beta”。
+
+## 历史构建验证（1.0.3.16.Beta：新岁红底栏打磨）
+
+> 本地开发版本，不推送、不发版。在 1.0.3.15 的新岁红底栏基础上按反馈打磨三处：去掉上缘两段暖金细线、修掉方扣“半截”出现、把玻璃滑块离边的留白加大并保持左右对称；色板与七色课程块不变。
+
+- 验证日期：2026-12-28
+- 版本：TodayCourse `1.0.3.16.Beta`（版本代码 `10316`）
+- 本地副本：`dist/TodayCourse-1.0.3.16.Beta.apk`（31,271,800 字节，SHA-256 `386f7407bc44715b601fe4c5d2f5e236c2218d28caad57fadf28df5d05c2b2d8`；与 `app-release.apk` 哈希一致）
+- 说明：`1.0.3.15.Beta` 的安装包当时被同名覆盖，`dist` 里的 1.0.3.15 包已删除；功能差异见 CHANGELOG 的 1.0.3.15 / 1.0.3.16 小节。
+- 签名：`apksigner verify` V2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`（与正式版一致，可覆盖安装）
+- 自动化：`:app:testDebugUnitTest` 47 条全通过、`:app:lintDebug` 0 error、`:app:assembleRelease` 成功。
+- 改动范围：
+  - `ui/theme/NewYearOrnaments.kt`（新文件，替代原 `NewYearBadge.kt`）：羊的几何数据取自方案甲素材 `logo-yang-vector.svg`（7 段线段、viewBox 144.38×179.18、描边 13.32、round cap），`drawYangGlyph` 等比居中绘制；`NewYearBadge` 用它替换灯笼，图标框 18×22dp、与 2027 间距 6dp；`rememberNewYearBarArt` 提供底栏装饰（15dp 红方扣圆角 3dp、中心距顶 2.5dp；11.2dp 金色羊；两侧 8×10dp 卷角 + 两道暖金节纹；上缘金线已删除），按可见性 160ms 淡入淡出。
+  - `TodayCourseApp.kt`：`bottomBar` 计算 `newYearArt = scheduleTheme == new_year_2027 && !settingsDetailOpen`；默认 Miuix 底栏用 `Modifier.padding(horizontal = 20.dp).then(rememberNewYearBarArt(newYearArt))`（坐标正好是胶囊自身），玻璃底栏传 `decorateNewYear`。
+  - `ui/glass/GlassChrome.kt`：`GlassBottomBar` 新增 `decorateNewYear` 参数；另起 `ornamentAlpha`，用 `revealed = reveal > 0.995` 做门控，`LaunchedEffect` 里 140ms 淡入 / 80ms 淡出——装饰不再跟着底栏升起动画一起露头。
+  - `ui/glass/LiquidBottomTabs.kt`：玻璃面恢复铺满底栏全宽（与默认底栏等宽），图标行内部再让 4dp 内边距；静止滑块左右各内缩 4dp（离边缘合计 8dp、左右对称）；装饰支持 `ornamentAlpha` / `topOffset`，可见层与采样层各画一份。采样层里主题色 tint 必须挂在 `drawBackdrop` 同一节点上（`.drawBackdrop().graphicsLayer(tint)`），把玻璃面套进 tint 层会让 `tabsBackdrop` 录进整块实心主题色，滑块透镜随之糊成色块、盖住图标。
+  - 主题描述文案改为“顶栏红羊小签与底栏中央红方扣”，外观页卡片预览同步显示红羊小签。
+- 验证环境（Android 13 模拟器 `emulator-5554`，API 33，1080×2400，density 420）：
+  - 浅色：小签「羊 2027 | 新岁」与设计稿小签特写一致；底栏只剩中央红方扣（骑在边框上）、金羊与两侧卷角，上缘已无细线；选中胶囊在左时不被遮挡。
+  - 深色：小签切到 `#382022` 底 / `#FF8A80` 羊与年份 / `#F0C987` 新岁；方扣 `#C83232`，金羊仍为 `#F6DAA4`。
+  - Liquid Glass 底栏：同一份装饰位置与默认底栏一致（深色玻璃底栏实测）。
+  - release 包：设置页显示“版本 1.0.3.16.Beta”，外观页选中新岁红后卡片预览出现红羊小签、底栏装饰正常。
+- 玻璃底栏融合：装饰画在玻璃外框层内部（压在玻璃表面之上、滑块之下），选中胶囊压住方扣两翼而不再盖在装饰之上；点击「成绩」抽帧可见大水滴跨过中央方扣时，方扣与卷角在镜片内被折射、带轻微色散，滑过即恢复；深色玻璃底栏同样成立。
+- 滑块留白：胶囊左缘距底栏左缘 8dp、末槽胶囊右缘距底栏右缘 8dp（像素实测左右一致），胶囊宽 82.9dp，图标与文字位置未变；玻璃面宽度与默认底栏一致（973px vs 975px，差值在抗锯齿范围内）。
+- 返回动画：`screenrecord` 抽帧（20fps）核对设置二级页 → 一级页，底栏先升起、方扣随后整体淡入，没有任何“只露上沿半截”的中间帧；冷启动同理。
+- 未覆盖：真机未安装本轮包；卷角为 8×10dp 的微缩矢量，实际观感与屏幕像素密度相关，建议真机确认。
+## 历史构建验证（1.0.3.14.Beta：新增第 10 套主题「新岁红」+ 顶栏「2027 新岁」小签）
+
+> 本地开发版本，不推送、不发版。按《2027 新年主题设计方案》落地新岁红主题的浅/深色板、七色课程块与顶栏小签；默认主题仍是钴蓝。
+
+- 验证日期：2026-12-27
+- 版本：TodayCourse `1.0.3.14.Beta`（版本代码 `10314`）
+- 本地副本：`dist/TodayCourse-1.0.3.14.Beta.apk`（31,271,800 字节，SHA-256 `959478fd7da6e30f26bebe3c7e6c0cab57a025f2674f4c8fedb5629fbbc672d7`；与 `app-release.apk` 哈希一致）
+- 签名：`apksigner verify` V2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`（与正式版一致，可覆盖安装）
+- 自动化：`:app:testDebugUnitTest` 47 条全通过（新增 `ThemePaletteTest` 4 条）、`:app:lintDebug` 0 error（19 条既有 warning）、`:app:assembleRelease` 成功。
+- 改动范围：
+  - `ui/theme/Theme.kt`：`ScheduleThemes` 新增第 10 套 `new_year_2027`（浅/深 `SchedulePalette` + 7 组 `CourseColor`，色条独立取值用新的 `tripletPalette`）；新增 `LocalScheduleThemeId`，在 `TodayCourseTheme` 里随当前主题注入，供小签判断显隐。
+  - `ui/theme/NewYearBadge.kt`：新增 `NewYearBadge`（Canvas 画 16×22dp 小灯笼 + 「2027」衬线粗体 + 竖线 + 「新岁」；高 32dp、圆角 10dp、左右内边距 8dp、1dp 描边；浅/深两套小签配色），`forceVisible` + `compact` 供外观页选项卡预览。
+  - `data/AppStateStore.kt`：`ScheduleThemeCatalog.Ids` 加入 `new_year_2027`（白名单），`DefaultId` 仍为 `cobalt`。
+  - 挂载点：`TodayCourseApp` 的 `GlassTopAppBar` actions（主四页与设置二级页共用）、`LoginScreen` 的 `SmallTopAppBar` actions、`ChaoxingLoginScreen` 标题行下方居中。
+  - `SettingsScreen`：主题卡片对新岁红附小签预览；说明文案改为“十套自然配色（含新年主题「新岁红」）”。
+  - 修复：`lightAppColors` 改为 `by lazy`，消除主题目录与顶层色板的循环初始化（原先单元测试第一次访问 `ScheduleThemes` 会抛 `ExceptionInInitializerError`）。
+- 验证环境（Android 13 模拟器 `emulator-5554`，API 33，1080×2400，density 420）：
+  - **浅色课表**（debug 包注入 8 门测试课、`scheduleTheme = new_year_2027`）：暖米纸底 + 纯白卡片，顶栏右侧「2027 新岁」小签与居中标题同排不挤；七色课程块（朱砂 / 桂金 / 松绿 / 黛蓝 / 紫棠 / 绛粉 / 青瓷青）互不混淆，课程文字清晰；今日列与底栏选中胶囊为柔红。
+  - **深色课表**：暖墨底 `#171212`、卡片 `#211A1A`，课程块转为深底浅字，小签自动切到深色版（`#382022` 底、`#FF8A80` 年份、`#F0C987` 新岁）。
+  - **外观页**：新岁红卡片排第一、朱砂描边 + 「当前」，7 色条下方带小签预览；切到钴蓝后底栏与卡片全部回到蓝色系。
+  - **小签显隐**：切回钴蓝（release 包实测）顶栏只剩标题，无小签残影、无空白占位。
+  - **登录页挂载**：教务登录页顶栏右侧显示小签；学习通登录页标题行下方居中显示小签，未挤压“取消 / 完成”。
+  - 关于页实测“版本 1.0.3.14.Beta”。
+- 未覆盖：真机未安装本轮包；系统大字体下小签内文字会随字体缩放，需真机确认观感（小签高度固定 32dp，超大字体时可能偏满）。
+## 历史构建验证（1.0.3.13.Beta：玻璃底栏并入 Beta 线 + 课表“下午”分隔行下移）
+
+> 本地开发版本，不推送、不发版。`1.0.3.10` 至 `1.0.3.12.Beta-DPP-LiquidGlass` 的液态玻璃底栏实验线并入常规 Beta 线，版本名不再带 `-DPP-LiquidGlass` 后缀；同时修正课表时间线“下午”分隔行的位置。
+
+- 验证日期：2026-12-27
+- 版本：TodayCourse `1.0.3.13.Beta`（版本代码 `10313`）
+- 本地副本：`dist/TodayCourse-1.0.3.13.Beta.apk`（31,255,412 字节，SHA-256 `5c7908f8358e18b53fab0f9f2c50b24ea6e052b3bfe051b6004f52e2f7f744a5`；与 `app-release.apk` 哈希一致）
+- 签名：`apksigner verify` V2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`（与正式版一致，可覆盖安装）
+- 自动化：`:app:testDebugUnitTest` 通过（新增 `afternoonSectionStartsAfter1215` 断言第 5 节 12:15 结束、第 6 节晚于 12:15 开始）、`:app:lintDebug` 0 错误、`:app:assembleRelease` 成功。
+- 改动范围：
+  - 版本口径：`versionName = 1.0.3.13.Beta`、`versionCode = 10313`。
+  - 课表时间线：`TimetableSections.AfternoonStartPeriod` 由 `5` 改为 `6`（第 6 节 14:30 起算下午）。`periodTop()` 为每个分段额外加一份 `SectionGap` (10dp)，分段起点一变，10dp 分隔空隙也从“11:30 与 11:35 之间”移到“12:15 与 14:30 之间”；`SectionLabel("下午", …)` 定位在 `periodTop(6) - SectionGap`，因此“下午”正好贴在 12:15 行下方。`上午` 覆盖第 1–5 节，`晚间` 仍以第 10 节（19:30）起算、落在 17:40 之后；`gridHeight` 依旧按两处 `SectionGap` 计算，12 节仍一屏显示。
+  - 玻璃底栏相关代码与 `1.0.3.12.Beta-DPP-LiquidGlass` 完全一致（外框尺寸、图标文字对齐、液滴动效、主题换色、Android 11 回退、Android 12 提示均未改），本轮只改版本号与时间线。
+- 验证环境（Android 13 模拟器 `emulator-5554`，API 33，1080×2400，density 420）：
+  - **时间线**：用 debug 包向 `files/todaycourse-state.json` 注入 3 门测试课（第 5 节、第 6–7 节、第 10–11 节）后截图，左栏自上而下为 `上午 → 08:20…11:35/12:15 → 下午 → 14:30/15:10…17:00/17:40 → 晚间 → 19:30…21:40`，“下午”紧贴 12:15 行下方（改前它出现在 11:35 上方），课程块与行线对位正常。
+  - **版本**：release 包实装，设置页底部显示“TodayCourse 1.0.3.13.Beta · 所有数据只保存在这台设备上”，“关于”页显示“当前版本 1.0.3.13.Beta”。
+  - **玻璃底栏**：注入课表后，Liquid Glass + 钴蓝 + 浅色下底栏正常显示，选中胶囊与图标文字跟随主题色；Android 11 回退与 Android 12 提示沿用 `1.0.3.12` 的实测结论。
+- 未覆盖：本轮未在真机安装，时间线在系统大字体与窄屏下的观感需真机确认。
+## 历史构建验证（1.0.3.12.Beta-DPP-LiquidGlass：图标文字对齐默认底栏 + 收回提速 + 跟随主题换色）
+
+> 本地开发版本，不推送、不发版。同日按用户要求不改版本号、直接覆盖 `dist/TodayCourse-1.0.3.12.Beta-DPP-LiquidGlass.apk`（下方为最终覆盖版的实测记录）。
+
+- 验证日期：2026-12-27
+- 版本：TodayCourse `1.0.3.12.Beta-DPP-LiquidGlass`（版本代码 `10312`）
+- 本地副本：`dist/TodayCourse-1.0.3.12.Beta-DPP-LiquidGlass.apk`（31,255,432 字节，SHA-256 `f0057c75004472f52b49d7ba86c0e785b4b26123643e47218f9aed58b653a270`；与 `app-release.apk` 哈希完全一致）
+- 签名：`apksigner verify` v2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`（与正式版一致，可覆盖安装）
+- 自动化：`:app:testDebugUnitTest` 通过、`:app:lintDebug` 0 错误、`:app:assembleRelease` 成功（最终 dist 包即经 R8 混淆后的 release 包）。
+- 改动范围（相对 `1.0.3.12` 初始版）：
+  - 只动 `ui/glass/` 下玻璃底栏相关文件（`LiquidBottomTabs.kt`、`GlassChrome.kt`、`DampedDragAnimation.kt`、`InteractiveHighlight.kt`）；`effectMode` 持久化与外观页“默认 / Liquid Glass”开关保持原样，其他界面仍全部走 Miuix。
+  - 底栏外框与默认 `GlassNavigationBar` 一致：左右各 `20dp`、高 `54dp`、50% 圆角、底部留白 `max(24dp, bottomInsets)`。
+  - **图标与文字尺寸对齐默认底栏**：图标改用 Miuix `Icon(painter, …)`（内部 `Modifier.size(25.dp)` + `ContentScale.Fit`），修掉原先 `Modifier.paint()` 默认 `ContentScale.Inside` 不放大 24dp 矢量导致的约 4% 偏小；文字改用 Miuix `Text` + `MiuixTheme.textStyles.footnote2`，字号按 Miuix 规则 `11.dp.toSp()`（系统字体放大 ≥1.6 时切 `16.dp`）；`LiquidBottomTab` 的图标文字间距由 `2dp` 改为 `0dp`（对齐 `GlassNavigationBarDefaults.LabelSpacing`）。
+  - 静止滑块：高 `46dp`（上下各约 `4dp` 留白）、宽为一个槽位；铺 `11%` 主题强调色底，隐藏采样层图标用 `colors.accent` tint。
+  - 按住水滴缩小：按住目标改为 `70.dp` 高（`holdScaleY = 70.dp / indicatorHeight`）、`holdScaleX = 1.12`、`holdIconScale = 1.0`，松手才吸附切页并收回。
+  - 点击大水滴：`animateBigDropletTo(value)` 照官方 `animateToValue` 流程——先 `press()` 把 `scaleX` 打到 `78/56`、`scaleY` 打到 `76.dp / indicatorHeight`、`iconScale` 打到 `1.12`，同时把位置用 `spring(1f, 1000f)` 送向目标；随后 `scheduleRelease(target)` 等到位置进 `2.5%` 阈值就收回（无额外停留）。三条曲线分别用官方 `spring(0.6f, 250f)` / `spring(0.7f, 250f)` / 同款 `250` 弹簧。
+  - 无重影处理：图标缩放与滑块高度同弹簧驱动（图标不抢跑），纵向速度压缩限幅收窄到 `-5% ~ +6%` 且乘 `0.08`（实际最大约 `0.6%`），滑块透镜改为 `lens(10dp*p, 12dp*p, chromaticAberration = true)`，隐藏采样层移除 `InteractiveHighlight`。
+- **动效 1:1 对齐官方示例 `DampedDragAnimation`**：按压进度 `pressProgressAnimationSpec = spring(1f, 1000f)`、横向缩放 `scaleXAnimationSpec = spring(0.6f, 250f)`、纵向缩放 `scaleYAnimationSpec = spring(0.7f, 250f)`、位置 `valueAnimationSpec = spring(1f, 1000f)`；`iconScaleAnimationSpec` 复用 `scaleYAnimationSpec`（官方跟按压进度 1000，改成同一条仅为保证 `iconScale-1` 与 `scaleY-1` 等比、防文字重影）。`release` 去掉自加的 `holdPeakMs` 停留，只等位置落进 `2.5%` 阈值就用同一组弹簧收回，与官方一致。
+  - 主题换色：`GlassChrome.kt` 未选中色改 `colors.inkSoft`；`LiquidBottomTabs.kt` 的 `accentColor = colors.accent`、`containerColor = colors.card.copy(alpha = 0.4f)`，滑块 `onDrawSurface` 画 `accentColor`（`alpha = 0.11*(1-p)`）按压渐隐。
+- 验证环境与结果（最终 dist release 包，Android 13 模拟器 `emulator-5554` / API 33，1080×2400，density 420；安装后等 dexopt 预热完成再测）：
+  - **图标/文字尺寸逐像素对齐**：同一屏同机对照默认底栏与玻璃底栏的底栏裁片（`1080×262`，y 起点 `2090`），按墨迹（亮度 <150）取每列簇的上下边界——“考试”“成绩”图标均为 `y133-178`、高 `46px`，“考试”文字 `y197-222`、高 `26px`，“设置”图标 `y131-180`、高 `50px`；与默认底栏对应项完全相同（改前玻璃图标只有 `43-45px`，文字低 `3px`）。
+  - 按住水滴缩小（钴蓝）：按住“成绩”“课表”均呈约 `70dp` 高水滴，仅略探出外框上下边缘、不越出左边界，图标和文字锐利无重影、无杂点。
+  - 点击大水滴（钴蓝）：录屏全量导出帧验证“课表→设置”“设置→考试”“考试→课表”三次切换均出现 `76dp` 高大水滴（探出外框），抽取的全部大水滴帧图标文字清晰、0 重影，随后收回 `46dp` 静止胶囊。模拟器自身 GL 翻译层渲染慢（单帧 RenderThread 约 150–700ms），低帧率下中间飞行位置落帧稀疏，已确认非代码瞬移。
+  - 主题换色：切到“樱粉雾”后，静止胶囊变浅粉铺底、`设置` 图标与文字变为玫粉；按住“成绩”的水滴内图标文字同样为玫粉色且无重影；切到深色模式后底栏外框变深色半透明玻璃、高光为浅边、选中项保持樱粉主题色、未选中项为浅灰。测试完毕已恢复“浅色 + 钴蓝 + Liquid Glass”，四个课表显示开关均保持默认关闭。
+  - `默认 / Liquid Glass` 开关往返：切到 `默认` 显示原 Miuix 底栏，切回 `Liquid Glass` 恢复玻璃底栏（与默认底栏像素差 > 0），重启保持逻辑未改。
+- 动效节奏（半分辨率录屏 + `setpts=N/TB` 全量导出帧 + `ffprobe` 时间戳）：抽帧序列为“胶囊 → 迅速鼓成水滴（1~2 帧内明显变大）→ 边鼓边飞 → 落位时仍是大水滴 → 约 3~4 帧缩回 46dp 静止胶囊”，随后帧间差异降到 0；与用户提供的官方示例录屏逐阶段对照（起跳 / 飞行 / 落位 / 回收 / 静止）形态一致，抽帧逐张核对图标文字只有一份、无重影。
+- **Android 11（API 30）回归验证**：新增 `liquidSupported = liquid && isRenderEffectSupported()`（库自带能力判断，`Build.VERSION.SDK_INT >= 31`），不支持的机型上直接走 Miuix `GlassNavigationBar` 分支、并且 `LocalPageBackdrop` 不再提供采样层。在 `A11Medium_Phone`（API 30、1080×2400、density 420）实装验证：外观页切到 `Liquid Glass` 后底栏为正常的默认悬浮底栏（白色胶囊 + 蓝色选中胶囊），不再出现“外框缺失、图标文字压在设置卡片上”的现象；外观页说明额外显示“当前系统（Android 11 / 12）不支持实时模糊，玻璃底栏会自动改用默认底栏”。Android 13（API 33）复测玻璃底栏显示不受影响。
+- **Android 12（API 31）回归验证**：在 `A12Medium_Phone`（API 31、1080×2400）实装：外观页切到 `Liquid Glass` 后底栏仍是玻璃材质（模糊正常、抽帧可见液滴鼓起/飞行/落位动效），库内 `lens()` 在 `!isRuntimeShaderSupported()`（API < 33）时直接 return，因此没有折射与色散、也不会报错；外观页说明显示“当前系统（Android 12）只有模糊、没有实时折射，玻璃底栏会缺少折射与色散，完整效果需要 Android 13 及以上”。
+- 未覆盖：本轮真机未通过 adb 连接，收回手感与 70dp/76dp 尺寸差异需用户在真机上安装确认。
+
+## 历史构建验证（1.0.3.11.Beta-DPP-LiquidGlass：底栏 1:1 复刻官方 LiquidBottomTabs）
+
+> 本地开发版本，不推送、不发版。只重做悬浮底栏，其余界面与 `1.0.3.10` 完全一致。
+
+- 验证日期：2026-12-27
+- 版本：TodayCourse `1.0.3.11.Beta-DPP-LiquidGlass`（版本代码 `10311`）
+- 本地副本：`dist/TodayCourse-1.0.3.11.Beta-DPP-LiquidGlass.apk`（31,239,044 字节，SHA-256 `b640d45f8eabbd57ed36aa4f58a0ef396ac599d4638ec73d9cc23534ee3d7e32`）
+- 签名：`apksigner verify` v2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`
+- 自动化：`:app:testDebugUnitTest` 41 项 0 失败，`:app:lintDebug` 0 错误，`:app:assembleRelease` 成功（R8 混淆后的 release 包已实测折射与拖拽切页）。
+- 改动范围：
+  - `ui/glass/` 删除旧的自绘配方与按压类（`GlassTheme.kt`、`GlassModifier.kt`、`GlassPress.kt`），改为官方 `LiquidBottomTabs` 1:1 移植：
+    - `LiquidBottomTabs.kt`：`LiquidBottomTabs` + `LiquidBottomTab`（三层结构、颜色、尺寸、配方、弹簧参数全部照官方；圆角用等价的 `RoundedCornerShape(percent = 50)`，避免额外引入未在编译类路径上的 `shapes` 依赖）。
+    - `DampedDragAnimation.kt`、`InteractiveHighlight.kt`、`DragGestureInspector.kt`：官方工具类原样移植（`Clock.System` 时间戳等价换为 `System.currentTimeMillis()`，`awaitFrame()` 显式调用 `kotlinx.coroutines.android.awaitFrame()`）。
+    - `GlassBackdrops.kt`：只保留 `LocalPageBackdrop`。
+    - `GlassChrome.kt`：保留原有 `GlassTabItem` / `GlassBottomBar` 签名作为薄封装，因此 `TodayCourseApp.kt` 与其他业务/界面文件本版零改动；`data/` 层也未改动。
+- 验证环境与结果：
+  - **Android 13 模拟器 `A13Medium_Phone`（API 33，1080×2400，density 420）**：
+    - 与官方演示 APK（`com.kyant.backdrop.catalog` 的 Bottom tabs 页）装在同一台模拟器上同机对比：底栏宽度（左右各 36dp）、高度（64dp）、选中胶囊（56dp、四周内边距 4dp）、静止 10% 灰底 + 蓝色图标文字、`#FAFAFA` 40% 玻璃表面与默认高光边均一致；拖拽中帧的凸透镜折射、色散边缘、放大蓝图标、外框轻微放大与弹性偏移表现一致。
+    - 点击“考试”切页正常，250ms 抓帧可见胶囊弹簧鼓起与位移；按住“考试”胶囊拖到“成绩”，中途胶囊鼓起并折射，松手后吸附到“成绩”并切换页面，无重复震动回调导致的异常。
+    - 应用内手动切到深色：底栏变 `#121212` 40% 深玻璃、选中块 10% 白，文字图标白色、选中蓝 `#0091FF`；进设置“外观”二级页底栏缩小淡出隐藏，返回后恢复，页面内容区无跳动。
+    - release 包（R8 混淆）重复点按与拖拽切页均正常，logcat 无 `FATAL EXCEPTION` / `StackOverflow` / `UnsupportedOperationException`。
+  - **Android 11 模拟器 `A11Medium_Phone`（API 30）**：用正式签名 release 包安装，半透明表面 + 亮边降级正常（无 RenderEffect 不崩）；点击切到考试、按住胶囊拖到成绩松手切页均正常，按压放大与弹簧回弹仍在。
+  - **Android 12 模拟器 `A12Medium_Phone`（API 31）**：blur 生效、lens 自动跳过（符合库内 API 33 门控），点击与拖拽切页正常，无崩溃。
+- 未覆盖：真机 Redmi `2510DRK44C` 未连接，未做真机触感与掉帧测量；模拟器没有教务会话，底栏压在真实课表课程块上的折射只验证了空课表与卡片页（采样的是同一整页内容层，链路与页面类型无关）。
+
+## 历史构建验证（1.0.3.10.Beta-DPP-LiquidGlass：只保留悬浮底栏玻璃）
+
+> 本地开发版本，不推送、不发版。把 `1.0.3.9` 的整套玻璃材质收回，只留悬浮底栏。
+
+- 验证日期：2026-12-27
+- 版本：TodayCourse `1.0.3.10.Beta-DPP-LiquidGlass`（版本代码 `10310`）
+- 本地副本：`dist/TodayCourse-1.0.3.10.Beta-DPP-LiquidGlass.apk`（31,189,892 字节，SHA-256 `14c59f2c3d7093b17c93578177bb783e55d6fcffc3081b02c9eff5c79cbaf6ad`）
+- 签名：`apksigner verify` v2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`
+- 自动化：`:app:testDebugUnitTest` 41 项 0 失败，`:app:lintDebug` 0 错误，`:app:assembleRelease` 成功。
+- 改动：
+  - `Components.kt`、`SettingsScreen.kt`、`ExamsScreen.kt`、`CourseDetailSheet.kt`、`AppStateStore.kt`、`AppController.kt` 全部回退到 `1.0.3.8` 基线，卡片、按钮、开关、芯片、分段器、半屏弹层、确认弹窗都回到 Miuix 实现；外观页不再有“界面效果”一栏，`effectMode` 字段一并撤销。
+  - `ui/glass/` 只留底栏需要的四件：`GlassTheme.kt`（能力分档、表面色/高光/阴影）、`GlassModifier.kt`（效果链）、`GlassPress.kt`（按压缩放）、`GlassChrome.kt`（`GlassTabItem` + `GlassBottomBar`）。`GlassComponents.kt`、`AuroraBackdrop.kt` 删除，页面背景不再铺极光。
+  - `TodayCourseApp.kt` 只改两处：根部提供 `LocalPageBackdrop` 并给内容层挂 `layerBackdrop`（供底栏采样），底栏从 Miuix `GlassNavigationBar` 换成 `GlassBottomBar`；顶栏仍是共用的 Miuix `GlassTopAppBar`。
+- 验证环境：模拟器 `A13Medium_Phone`（1080×2400，Android 13 / API 33），可走完整 blur + lens 路径。
+- 验证结果：
+  - 全新安装：课表页、设置主页与各二级页的卡片、开关、芯片、按钮与 `1.0.3.8` 一致；唯一差异是底部悬浮底栏为 62dp 玻璃胶囊。
+  - 切到深色：底栏玻璃变暗、无白描边，选中块为浅色玻璃；页面其余部分与基线深色一致。
+  - 进设置二级页：底栏按弹簧动画缩小淡出并隐藏，返回后恢复，内容区没有被挤压或错位。
+  - 切换四个 tab、反复进出二级页，logcat 无 `Fatal` / `UnsupportedOperationException` / `StackOverflow`。
+- 未覆盖：真机 Redmi `2510DRK44C` 未连接，观感与手势只在模拟器上走查；API 30 / 31 的降级路径只做了编译与分支验证；模拟器没有教务会话，因此“底栏压在真实课表上”的折射效果只在空课表页确认了材质本身。
+
+## 历史构建验证（1.0.3.9.Beta-DPP-LiquidGlass：整套液态玻璃，已被 1.0.3.10 收回）
+
+> 本地开发版本，不推送、不发版。上一版 1.0.3.9 的玻璃实现被整体废弃，本次清空 `ui/glass/` 后按 `Kyant0/AndroidLiquidGlass`（`io.github.kyant0:backdrop:2.0.2`）重新设计与编码。
+
+- 验证日期：2026-12-27
+- 版本：TodayCourse `1.0.3.9.Beta-DPP-LiquidGlass`（版本代码 `10309`）
+- 本地副本：`dist/TodayCourse-1.0.3.9.Beta-DPP-LiquidGlass.apk`（31,255,424 字节，SHA-256 `9fd7a88452e30a996618c2dba7019e6b5fd3adb34093fe671246d02edacd7a9b`）
+- 签名：`apksigner verify` v2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`
+- 自动化：`:app:testDebugUnitTest` 41 项 0 失败，`:app:lintDebug` 0 错误，`:app:assembleRelease` 成功。
+- 实现要点：
+  - `ui/glass/GlassTheme.kt` 定义 `EffectMode`（`default` / `liquid`）、两轨采样的 `LocalPageBackdrop` / `LocalSurfaceBackdrop`、能力分档 `GlassQuality`（API 33+ Full / 32-31 Blur / ≤30 Surface）与按深浅色派生的 `GlassPalette`（浅色白 52%、深色黑 46%，深色亮边压到 0.10）。
+  - `AuroraBackdrop.kt` 画主题底色 + 三团极光色；页面内控件采这份静态层，不采真实内容，避免 hwui 递归。
+  - `GlassModifier.kt` 统一效果链 `vibrancy → colorControls → blur(8dp) → lens(24dp, 24dp)`，`shape` 非 `CornerBasedShape` 时跳过 `lens`；API < 31 退回半透明表面 + 0.8dp 亮边。
+  - `GlassPress.kt` / `GlassComponents.kt` / `GlassChrome.kt` 提供按压态、按钮、芯片、分段器、开关、顶栏、悬浮底栏、对话框与半屏弹层。
+  - `data/AppStateStore.kt` 新增 `effectMode` 字段与 `EffectModeKeys` 归一化，`AppController.setEffectMode()` 持久化；外观页新增“界面效果”一栏。
+- 验证环境：模拟器 `A13Medium_Phone`（1080×2400，Android 13 / API 33），可走完整 blur + lens 路径。
+- 验证结果：
+  - 全新安装启动正常，默认效果与 `1.0.3.8` 一致：顶栏为 Miuix 顶栏（居中标题、无胶囊），卡片、开关、芯片、底栏均为原样式。
+  - 切到 Liquid Glass 立刻生效：顶栏变 52dp 玻璃胶囊、底栏变 62dp 胶囊且选中块跟手滑动、设置页卡片与开关变玻璃、外观页芯片变玻璃；深色模式下没有白描边，选中芯片为浅色玻璃。
+  - 关闭应用重进，`effectMode` 保持为 `liquid`；再切回“默认”立即恢复原样式，无残留玻璃。
+  - 考试页、成绩页、设置各二级页切换与返回均无崩溃，logcat 无 `UnsupportedOperationException` / `StackOverflow`。
+- 未覆盖 / 已知差异：
+  - 更新弹窗仍是原来的 Miuix 弹窗，本轮没有玻璃化（多阶段状态机改动风险高，留到下一轮）。
+  - 真机 Redmi `2510DRK44C` 本轮未连接，观感与手势只在模拟器上走查。
+  - API 30 / 31 的降级路径只做了代码分支与编译验证，没有在对应模拟器上逐屏走查。
+  - 模拟器上没有教务会话，登录后的课表、考试、成绩内容未在本版重新构造（同步链路与 `1.0.3.8` 完全相同）。
+
+## 本地开发验证（1.0.3.7.Beta-DPP-LiquidGlass：玻璃材质迁到 1.0.3.6 之上）
+
+> 本地开发版本，不推送、不发版；由 `1.0.3.5.Beta-DPP-LiquidGlass` 顺延版本号而来，代码基线从 `1.0.3.4` 提到 `1.0.3.6` 正式版。
+
+- 验证日期：2026-12-26
+- 版本：TodayCourse `1.0.3.7.Beta-DPP-LiquidGlass`（版本代码 `10307`）
+- 本地副本：`dist/TodayCourse-1.0.3.7.Beta-DPP-LiquidGlass.apk`（31,189,888 字节，SHA-256 `dba3a95afd829f1b9b551e61ba46f2fc1fc83f66b968dd942d739ae102f7524b`）
+- 签名：`apksigner verify` v2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`
+- 自动化：单测 41 项 0 失败，Lint 0 错误 18 警告（与基线一致）。
+- 真机验证（Redmi `2510DRK44C`，Android 17 / API 37）：默认效果下启动正常；外观页“界面效果”切换即时生效，切到 Liquid Glass 后顶栏、卡片、选项卡、开关与主按钮均为玻璃态，深色下无白描边；关于页显示 `1.0.3.7.Beta-DPP-LiquidGlass`；教务账户页显示“已登录 · 教务账户”，点“登录并同步”能完成同步（课表 54 门、考试 3 场；成绩未发布）。
+- 已由 `1.0.3.9.Beta-DPP-LiquidGlass` 接替，此处保留供追溯。
+
 ## 当前发布验证（1.0.3.8：正式版，修好教务登录页白屏）
 
 > 正式版本，版本名 `1.0.3.8`、版本代码 `10308`；上一正式版本为 `1.0.3.6`，汇总 `1.0.3.8.Beta` 的全部改动，不含液态玻璃（`1.0.3.5` / `1.0.3.7.Beta-DPP-LiquidGlass`）的改动。
 
 - 验证日期：2026-12-26
-- 版本：TodayCourse `1.0.3.8`（版本代码 `10308`；关于页版本计数 36，与本版 Beta 合并计一次）
+- 版本：TodayCourse `1.0.3.8`（版本代码 `10308`，与本版 Beta 合并计一次）
 - 本地副本：`dist/TodayCourse-1.0.3.8.apk`（30,976,876 字节，SHA-256 `84b2700ed49e7a9b55173de01230d606fc775d893983f5df50461727bad6b6bd`）
 - 签名：`apksigner verify` v2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`
 - 自动化：单测 41 项 0 失败，Lint 0 错误 18 警告（与基线一致；新增的 `WebViewClientOnReceivedSslError` 提示按有意放行加 `@SuppressLint` 并写明原因）。
@@ -17,7 +234,7 @@
 - 验证结果：
   - 全新安装后从“从教务同步”进入登录页，学校统一身份认证表单正常渲染（用户名、密码、“7 天内免登录”已勾选），状态栏提示为正常的“请在页面中登录…”，没有误报错误、没有多余的重试按钮，停留 15 秒也不再出现“已经登录成功”的误导提示。
   - 用全局代理指向死端口模拟断网后重进登录页：10 秒看门狗换入口仍失败，界面给出“登录页没有显示出来，可能是学校入口临时不可用，点下面的“重试”再试一次。”并显示“重试”；清掉代理后点“重试”，表单立刻正常加载、错误提示与重试按钮同时消失。
-  - 关于页显示 `1.0.3.8.Beta`、“该软件目前已更新 36 个版本（含 Beta 未推送）”，点“检查”返回“已是最新版本”。
+  - 关于页显示 `1.0.3.8.Beta`，点“检查”返回“已是最新版本”。
 - 未覆盖：没有在反馈者那台设备上复现原始白屏（无法拿到对方机型与网络），因此“白屏”的具体成因是按最可能的几类（入口选错 / 请求吊死 / 证书链不一致 / 页面空白）分别兜底，而不是逐一确认；真机（Redmi）未参与本轮验证，等设备接上后建议再补一次。
 
 ## 发布验证（1.0.3.6：正式版，修好教务登录入口选错导致的超时）
@@ -27,14 +244,14 @@
 - 本地副本：`dist/TodayCourse-1.0.3.6.apk`（30,976,876 字节，SHA-256 `3fe6255ce52723180712ea0bd477790b93c26f79cc611a78f97b705cea25d54d`）
 - 签名：`apksigner verify` v2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`
 - 自动化：单测 41 项 0 失败，Lint 0 错误 18 警告。
-- 真机验证（Redmi `2510DRK44C`，Android 17 / API 37）：安装后课表正常显示，设置页与关于页显示 `1.0.3.6`、关于页“已更新 34 个版本（含 Beta 未推送）”；从“设置 → 教务账户 → 登录并同步”进入登录页，学校统一身份认证页面正常加载（当前网段解析到校内地址、80 端口可连，探活选中 HTTP 入口）。界面与 `1.0.3.4` 正式版一致，没有玻璃材质改动。
+- 真机验证（Redmi `2510DRK44C`，Android 17 / API 37）：安装后课表正常显示，设置页与关于页显示 `1.0.3.6`；从“设置 → 教务账户 → 登录并同步”进入登录页，学校统一身份认证页面正常加载（当前网段解析到校内地址、80 端口可连，探活选中 HTTP 入口）。界面与 `1.0.3.4` 正式版一致，没有玻璃材质改动。
 - 未覆盖：本版没有改动登录提交、会话保持与同步逻辑；自动换线只在代码层面保证“换一次即止”，未在真机上构造出第一个入口超时的场景复现。
 ## 本地开发验证（1.0.3.6.Beta：教务登录入口探活与自动换线）
 
 > 该 Beta 未推送、未发版；基于 `1.0.3.4` 正式版单独改教务登录，不含 `1.0.3.5.Beta-DPP-LiquidGlass` 的玻璃材质改动。
 
 - 验证日期：2026-12-26
-- 版本：TodayCourse `1.0.3.6.Beta`（版本代码 `10306`；关于页版本计数 34）
+- 版本：TodayCourse `1.0.3.6.Beta`（版本代码 `10306`）
 - 本地副本：`dist/TodayCourse-1.0.3.6.Beta.apk`（30,976,884 字节，SHA-256 `fe214e7e678898fb1ee66f9782e58330e27d44c36a2da0c4e2bf7a5c79646317`，`apksigner verify` v2 通过）
 - 改动：`JwcClient` 新增 `webLoginCandidates()` / `pickWebLoginUrl()` / `isPortOpen()`，按 443、80 的 TCP 探活结果决定先用 HTTPS 公网入口还是 HTTP 校内入口，另一个作为备用；`LoginScreen` 在主文档 `onReceivedError` 时自动换备用入口重试一次（只换一次，两个都不通才显示原来的错误提示）。
 - 真机验证（Redmi `2510DRK44C`，Android 17 / API 37）：安装后课表恢复显示，设置页显示版本 `1.0.3.6.Beta`；进入“设置 → 教务账户 → 登录并同步”，登录页正常加载出学校统一身份认证页面（本网段解析到校内地址、80 端口可连，探活选中 HTTP 入口）。界面与 `1.0.3.4` 正式版一致，没有玻璃材质改动。
@@ -46,7 +263,7 @@
 - 签名：`apksigner verify` v2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`
 - 本轮内容：修好学校统一身份认证停用登录后卡在 `/iam/forbidden?reason=SessionInactivated` 的问题。详见下方 `1.0.3.4.Beta` 一节。
 - 自动化：单测 41 项 0 失败，Lint 0 错误 18 警告。
-- 模拟器：Android 17 上安装正式包，确认关于页显示 `1.0.3.4` 与“已更新 33 个版本（含 Beta 未推送）”。
+- 模拟器：Android 17 上安装正式包，确认关于页显示 `1.0.3.4`。
 
 ## 本地开发验证（1.0.3.4.Beta：学校停用登录后卡在“访问受限”）
 
@@ -69,7 +286,7 @@
 - 签名：`apksigner verify` v2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`
 - 本轮内容：修好“登录几小时就掉线、每次都要重新输密码”。详见下方 `1.0.3.3.Beta` 一节的根因与改法。
 - 自动化：单测 41 项 0 失败，Lint 0 错误 18 警告。
-- 模拟器：Android 17 上以 release 包覆盖安装，确认关于页显示 `1.0.3.3` 与“已更新 32 个版本（含 Beta 未推送）”；正式包不会注册调试广播。
+- 模拟器：Android 17 上以 release 包覆盖安装，确认关于页显示 `1.0.3.3`；正式包不会注册调试广播。
 
 ## 本地开发验证（1.0.3.3.Beta：登录几小时就失效 → 一次登录长期免密）
 
@@ -106,7 +323,7 @@
 - 本地副本：`dist/TodayCourse-1.0.3.2.apk`
 - 文件大小：30,960,492 字节
 - SHA-256：`2ebb1bb32f086c7aa2f66ee8a28d697f762c77f6c1259ea1088ac0b16a78d34d`
-- 本轮内容：①周次改为直接读教务——`JwcClient` 抓取“学生课表查询（按周次）”页时，除了原有的 `dqzc`/`xnm`/`xqm`，还解析周次下拉里的 `N(起至止)` 列表（`parseJwcWeekTable`），第 1 周的起始日即学期起点，不再用“今天 −（第 N 周 − 1）×7”反推，也不再回落到本地的 9 月 1 日 / 3 月 1 日推算；若表内“今天落在第几周”与页面 `dqzc` 不一致，则丢弃这次校准。②`JwcTermClock` 增加 `weeks` 与 `currentWeek`，`AppState` 新增 `jwcFirstWeekEnd`，`AppController.mergePayload` 写入教务给的第 1 周起始日与第 1 周结束日。③设置页“学期与周次”把“第 1 周周一”改为“第 1 周起始”，来源文案改为“教务课表：第 1 周 9月3日 – 9月6日 · 当前第 17 周”；`weekNumberFor` 在学期开始前返回 0（显示“今天在第 1 周之前”）。④修复 `JwcClient.checkSession()` 请求 `/jwglxt/xtgl/index_initMenu.html` 恒 404 的路径错误，改为 `/xtgl/index_initMenu.html?jsdm=xs`，启动自动登录判定恢复可用。⑤版本号提升为 `1.0.3.2` / `10302`，关于页版本计数改为 31。
+- 本轮内容：①周次改为直接读教务——`JwcClient` 抓取“学生课表查询（按周次）”页时，除了原有的 `dqzc`/`xnm`/`xqm`，还解析周次下拉里的 `N(起至止)` 列表（`parseJwcWeekTable`），第 1 周的起始日即学期起点，不再用“今天 −（第 N 周 − 1）×7”反推，也不再回落到本地的 9 月 1 日 / 3 月 1 日推算；若表内“今天落在第几周”与页面 `dqzc` 不一致，则丢弃这次校准。②`JwcTermClock` 增加 `weeks` 与 `currentWeek`，`AppState` 新增 `jwcFirstWeekEnd`，`AppController.mergePayload` 写入教务给的第 1 周起始日与第 1 周结束日。③设置页“学期与周次”把“第 1 周周一”改为“第 1 周起始”，来源文案改为“教务课表：第 1 周 9月3日 – 9月6日 · 当前第 17 周”；`weekNumberFor` 在学期开始前返回 0（显示“今天在第 1 周之前”）。④修复 `JwcClient.checkSession()` 请求 `/jwglxt/xtgl/index_initMenu.html` 恒 404 的路径错误，改为 `/xtgl/index_initMenu.html?jsdm=xs`，启动自动登录判定恢复可用。⑤版本号提升为 `1.0.3.2` / `10302`。
 
 验证结果：
 
@@ -119,7 +336,7 @@
 | 同步与设置页走查（Android 17 模拟器，真实学号 `20266030210`） | 同步 54 门课、3 场考试后，设置页显示“第 1 周起始 9月3日 周四 / 今天是第 17 周 / 教务课表：第 1 周 9月3日 – 9月6日 · 当前第 17 周” |
 | 学期切换走查 | 切“春季学期”显示“3月1日 周一 / 今天在第 1 周之前 / 第 1 周为本地推算…”（教务只提供当前学期周次表）；切回秋季恢复“9月3日 周四 / 第 17 周 / 教务课表…” |
 | 课表网格不受影响 | 第 1 周起始为周四时，课表仍按周一网格对齐：第 17 周（12月21日–12月27日）显示周日 14:30 军事理论、周六 19:30 企业组网安全，以及 12/21、12/22、12/24 三场考试块 |
-| 关于页走查 | 设置页与页脚显示 `1.0.3.2`，关于页显示“该软件目前已更新 31 个版本（含 Beta 未推送）”，与 `CHANGELOG.md` 的 30 个版本小节一致（31 含 1.0.3.2 本身） |
+| 关于页走查 | 设置页与页脚显示 `1.0.3.2`，关于页显示 `1.0.3.2` |
 | 发布状态 | 已推送 GitHub 与 Gitee 并创建 `v1.0.3.2` Release，`update.json` 更新为 `10302` / `1.0.3.2` |
 
 ## 历史发布验证（1.0.3.1：正式版，修复教务登录卡死与启动自动续登录）
@@ -129,7 +346,7 @@
 - 本地副本：`dist/TodayCourse-1.0.3.1.apk`（发布前另有一份同代码的测试包 `dist/TodayCourse-1.0.3.1.Beta.apk`，30,944,116 字节，版本名 `1.0.3.1.Beta` / 版本代码 `10301`，未单独推送）
 - 文件大小：30,944,108 字节
 - SHA-256：`a7ed034d9a84869cbcbdf04db59ac12b99b988f8dac343603ea1129dbde5c031`
-- 本轮内容：①修复教务登录成功后仍卡在登录页——正方教务的会话 Cookie 多挂在 `/jwglxt`、`/jsxsd` 等子路径，原先只读根路径导致会话读取不到、`hasJwcSession()` 恒为 false；现改为遍历认证与教务各分支路径（http/https 各问一遍再合并）采集 Cookie，并兼容 `jwSessionId`、`JWT`、`SESSION` 等非 `JSESSIONID` 命名，登录页新增 600 ms 会话轮询、`doUpdateVisitedHistory` 跳转监听与 12 秒后的“已经登录成功？点这里继续”兜底入口，登录时自动勾选统一身份认证的“记住我”。②新增启动自动续登录：`ensureLaunchSession()` 在冷启动时用已存会话请求 `index_initMenu`，会话有效则静默继续、失效则清会话并自动打开统一身份认证页；同步过程中发现会话过期同样自动进入重新登录；设置页“教务账户”新增“启动时自动登录”开关（默认开启，存于 `AppState.autoLoginEnabled`）。③关于页新增“该软件目前已更新 29 个版本（含 Beta 未推送）”，计数存于新建的 `ui/ReleaseInfo.kt`（`ReleasedVersionCount`），每发一版加一。版本号提升为 `1.0.3.1` / `10301`。
+- 本轮内容：①修复教务登录成功后仍卡在登录页——正方教务的会话 Cookie 多挂在 `/jwglxt`、`/jsxsd` 等子路径，原先只读根路径导致会话读取不到、`hasJwcSession()` 恒为 false；现改为遍历认证与教务各分支路径（http/https 各问一遍再合并）采集 Cookie，并兼容 `jwSessionId`、`JWT`、`SESSION` 等非 `JSESSIONID` 命名，登录页新增 600 ms 会话轮询、`doUpdateVisitedHistory` 跳转监听与 12 秒后的“已经登录成功？点这里继续”兜底入口，登录时自动勾选统一身份认证的“记住我”。②新增启动自动续登录：`ensureLaunchSession()` 在冷启动时用已存会话请求 `index_initMenu`，会话有效则静默继续、失效则清会话并自动打开统一身份认证页；同步过程中发现会话过期同样自动进入重新登录；设置页“教务账户”新增“启动时自动登录”开关（默认开启，存于 `AppState.autoLoginEnabled`）。③版本号提升为 `1.0.3.1` / `10301`。
 
 验证结果：
 
@@ -142,7 +359,7 @@
 | 真实学号登录验证（Android 17，1080×2400，Release 包） | 在应用内 WebView 输入真实学号与密码提交后，应用约 1 秒内自行识别到教务会话、关闭登录页并开始同步，未停在“正在打开学校统一身份认证…”的已登录页面；结果为课表 54 门、考试 3 场，登录状态显示“已登录 · 学号” |
 | 启动自动登录验证 | 同步完成后 `am force-stop` 强杀再冷启动，应用保持“已登录”状态，没有弹出登录页、也不需要手动点“登录并同步”；`logcat` 无 `FATAL` |
 | 版本与入口走查 | 安装 `dist/TodayCourse-1.0.3.1.apk` 后设置页“关于”项、页脚与关于页均显示 `1.0.3.1`；教务账户页“启动时自动登录”开关默认开启 |
-| 关于页走查 | 描述下方显示“该软件目前已更新 29 个版本（含 Beta 未推送）”，与 `CHANGELOG.md` 中 29 个版本小节一致 |
+| 关于页走查 | 描述下方显示关于页显示 `1.0.3.1` |
 | 外观页回归 | 开关顺序仍为“在课表中显示教师和教室 → 在课表中显示考试 → 在课程块左侧显示色条 → 在课程块周围显示描边”，钴蓝为当前主题 |
 | 双平台发布与在线清单 | Gitee Release `v1.0.3.1`（id `1508863`）与 GitHub Release `v1.0.3.1` 均已发布并上传 `TodayCourse-1.0.3.1.apk`（30,944,108 字节）；两侧 `main` 分支 `update.json` 均为 `versionCode=10301`、`versionName=1.0.3.1`、`size=30944108`、`sha256=a7ed034d9a84869cbcbdf04db59ac12b99b988f8dac343603ea1129dbde5c031`，Gitee Raw、GitHub Raw 与 jsDelivr 三处读取一致；两个下载链接均返回 200 且长度与本地包一致，GitHub Release 附件 digest 为 `sha256:a7ed034d9a84869cbcbdf04db59ac12b99b988f8dac343603ea1129dbde5c031` |
 

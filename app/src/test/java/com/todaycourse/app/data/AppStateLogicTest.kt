@@ -52,6 +52,28 @@ class AppStateLogicTest {
         assertFalse(AppState().showCourseDetails)
         assertFalse(AppState().showCourseBar)
         assertFalse(AppState().showCourseBorder)
+        assertEquals(EffectModeKeys.Default, AppState().effectMode)
+    }
+
+    @Test
+    fun effectModeOnlyAcceptsLiquidElseDefault() {
+        assertEquals(EffectModeKeys.Liquid, EffectModeKeys.normalize("liquid"))
+        assertEquals(EffectModeKeys.Default, EffectModeKeys.normalize("default"))
+        assertEquals(EffectModeKeys.Default, EffectModeKeys.normalize("unknown"))
+        assertEquals(EffectModeKeys.Default, EffectModeKeys.normalize(null))
+    }
+
+    @Test
+    fun appIconDefaultsToOriginalAndAcceptsNewYear() {
+        assertEquals(AppIconKeys.Default, AppState().appIcon)
+        assertEquals(AppIconKeys.NewYear, AppIconKeys.normalize("new_year"))
+        assertEquals(AppIconKeys.Default, AppIconKeys.normalize("default"))
+        assertEquals(AppIconKeys.Default, AppIconKeys.normalize("unknown"))
+        assertEquals(AppIconKeys.Default, AppIconKeys.normalize(null))
+        // 默认选项只启用原来的别名；新岁只启用新岁别名，桌面上始终只有一个入口。
+        assertEquals(true to false, AppIconSwitcher.targetStates(AppIconKeys.Default))
+        assertEquals(false to true, AppIconSwitcher.targetStates(AppIconKeys.NewYear))
+        assertEquals(false to true, AppIconSwitcher.targetStates("new_year"))
     }
 
     @Test
@@ -76,9 +98,20 @@ class AppStateLogicTest {
         assertEquals("cobalt", ScheduleThemeCatalog.migrate("sky", savedCatalogVersion = 0))
         assertEquals("sky", ScheduleThemeCatalog.migrate("sky", savedCatalogVersion = 1))
         assertEquals("forest", ScheduleThemeCatalog.migrate("forest", savedCatalogVersion = 0))
-        assertEquals(9, ScheduleThemeCatalog.Ids.size)
+        assertEquals(10, ScheduleThemeCatalog.Ids.size)
         assertEquals(
-            setOf("cobalt", "mist", "sea", "bamboo", "oat", "sakura", "mint", "sky", "forest"),
+            setOf(
+                "new_year_2027",
+                "cobalt",
+                "mist",
+                "sea",
+                "bamboo",
+                "oat",
+                "sakura",
+                "mint",
+                "sky",
+                "forest",
+            ),
             ScheduleThemeCatalog.Ids,
         )
         assertEquals("cobalt", AppState().scheduleTheme)
