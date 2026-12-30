@@ -1,10 +1,12 @@
+![TodayCourse 封面](docs/cover.png)
+
 # TodayCourse
 
 [![许可证：MIT](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-yellow.svg)](LICENSE)
 [![Android 11 至 17](https://img.shields.io/badge/Android-11%E8%87%B317-3DDC84?logo=android&logoColor=white)](docs/VERIFICATION.md)
 [![Rust 与 Kotlin](https://img.shields.io/badge/Rust%20%2B%20Kotlin-JNI-orange)](#技术架构)
 
-面向柳州职业技术大学学生的本地优先课表、考试与成绩应用。用 Rust 承担领域逻辑与教务数据解析，用 Kotlin 与 Jetpack Compose 构建界面，全部外观与控件来自 [Miuix](https://github.com/compose-miuix-ui/miuix)，设计方法遵循 [unslop](https://heydamir.design/unslop)。
+面向柳州职业技术大学学生的本地优先课表、考试与成绩应用。用 Rust 承担领域逻辑与教务数据解析，用 Kotlin 与 Jetpack Compose 构建界面，界面与大部分控件来自 [Miuix](https://github.com/compose-miuix-ui/miuix)，液态玻璃悬浮底栏基于 [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) 实现，设计方法遵循 [unslop](https://heydamir.design/unslop)。
 
 应用只实现三件事：**课表、考试、成绩**，外加登录、设置与本地数据管理。没有云端账号、统计埋点或用户数据上传；唯一的非教务网络访问是读取公开的版本清单与更新安装包。
 
@@ -255,6 +257,7 @@ TodayCourse/
 ## 设计与署名
 
 - 界面组件：[Miuix](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc06`，Apache 2.0 许可证。
+- 液态玻璃悬浮底栏：[Backdrop](https://github.com/Kyant0/AndroidLiquidGlass)（`io.github.kyant0:backdrop` `2.0.2`），Apache 2.0 许可证。
 - 设计方法：**unslop by @heydamir**（[Damir Sokolovsky](https://x.com/heydamir)，[heydamir.design/unslop](https://heydamir.design/unslop)），CC BY 4.0。
 - 产品范围参考市面上多数课表产品。
 - 教务协议参考柳州职业技术大学的教务系统。
