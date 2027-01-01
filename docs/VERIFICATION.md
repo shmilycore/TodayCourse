@@ -1,10 +1,10 @@
 # 构建与验证记录
 
-## 当前构建验证（1.0.4.0：液态玻璃底栏 + 新岁红主题正式版）
+## 当前发布验证（1.0.4.0：液态玻璃底栏 + 新岁红主题正式版，已发布）
 
-> 正式版本，打包与走查已完成，按用户安排计划在 2026-12-31 00:00 推送并发布；汇总 `1.0.3.9.Beta-DPP-LiquidGlass` 至 `1.0.3.17.Beta` 的全部改动，并补入可选应用图标「新岁」。
+> 正式版本，已于 2026-12-31 发布到 GitHub 与 Gitee；汇总 `1.0.3.9.Beta-DPP-LiquidGlass` 至 `1.0.3.17.Beta` 的全部改动，并补入可选应用图标「新岁」。
 
-- 验证日期：2026-12-28（打包与走查）；计划发布时间：2026-12-31 00:00
+- 验证日期：2026-12-28（打包与走查）；发布日期：2026-12-31
 - 版本：TodayCourse `1.0.4.0`（版本代码 `10400`）
 - 本地副本：`dist/TodayCourse-1.0.4.0.apk`（31,291,100 字节，SHA-256 `6fe221952c484b8648f16fb720cf7c6105c8d8db6020c00e3c234b0d1a1e3991`；与 `app-release.apk` 哈希一致）
 - 签名：`apksigner verify` V2 通过，证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407`（与 1.0.3.8 正式版一致，可覆盖安装）
@@ -13,7 +13,7 @@
 - 模拟器走查（Android 13，API 33，1080×2400，density 420）：默认 / Liquid Glass 两种底栏切换即时生效；玻璃底栏尺寸与默认底栏一致、选中胶囊离左右边缘各 8dp 且对称；十套主题切换、新岁红小签与底栏装饰正常，无上缘细线、返回无半截帧；外观页“悬浮底栏效果”“主题配色”左边缘与正文一致；关于页不再显示版本计数；成绩页教务说明为新文案。
 - 应用图标走查（同一模拟器，覆盖安装后）：升级后启动器入口为 `MainActivityDefault`、应用抽屉显示原蓝色课表图标；外观页“应用图标”两张预览卡（默认 / 新岁）正常，点“新岁”后启动器入口变为 `MainActivityNewYear`、应用抽屉图标变为朱砂红底羊角章；从该图标冷启动成功（`topResumedActivity=.MainActivityNewYear`），强停重启后外观页仍选中“新岁”；切回“默认”后入口恢复 `MainActivityDefault`、图标恢复蓝色。
 - 更新清单：`update.json` 已改为 `versionCode 10400` / `1.0.4.0`，`sha256`（`6fe22195…1e3991`）与 `size`（`31291100`）与本包一致，`publishedAt` 为 `2026-12-31`。
-- 发布步骤（待 2026-12-31 00:00 执行）：提交并打 `v1.0.4.0` 标签 → Gitee / GitHub 两条历史分别推送 → 双平台创建 Release 并上传 `dist/TodayCourse-1.0.4.0.apk` → 拉 Gitee Raw 的 `update.json` 核对 `versionCode`，对两个 APK 地址发 HEAD 确认 200 且长度一致。
+- 发布（2026-12-31 00:05 完成）：提交 `98eb6b5` 并打 `v1.0.4.0` 标签 → Gitee / GitHub 两条历史分别推送 → 双平台创建 Release 并上传 `dist/TodayCourse-1.0.4.0.apk`（GitHub `https://github.com/shmilycore/TodayCourse/releases/tag/v1.0.4.0`、Gitee `https://gitee.com/starrycore/today-course/releases/tag/v1.0.4.0`）；其后 `d91f9ba` 补 README 封面图（Gitee 对应 `b911ae3`）。`update.json` 的 `versionCode`、`sha256`、`size` 与本包一致，Gitee Raw 可读，两个 APK 地址对应 Release 附件。
 
 ## 历史构建验证（1.0.3.17.Beta：文案与排版小修）
 

@@ -55,11 +55,11 @@
 - 一次同步拉取当前学期的课表、考试与成绩；三部分互不阻塞，部分失败会保留旧数据并说明哪一项失败。
 - 自动同步课表：默认开启；保存学号与密码后，在打开应用或回到前台且距上次同步超过 30 分钟时静默更新课表、考试与成绩（最多每 30 分钟一次），可在“设置 → 教务账户”关闭。
 - 学期与周次：自动按日期推荐学年与学期，可手动切换秋季或春季、年份，设置第 1 周周一，前后移动一周或恢复默认。
-- 外观：默认采用“钴蓝”主题（浅色页面背景 `#F3F7FF`、全局强调色 `#245FEA`；深色页面背景 `#0F1420`、强调色 `#90B7FF`）与蓝色启动图标；支持跟随系统、浅色、深色；外观二级页提供十套全局主题预览（含英文名与 7 色位色条，钴蓝排在首位）、“在课程块左侧显示色条”“在课程块周围显示描边”与“在课表中显示考试”开关（均默认关闭）；另提供“应用图标”二选一：`默认` 为原来的蓝底白纸课表图标（默认值），`新岁` 为朱砂红底 `#B4232A`、白纸课表加右上角羊角圆章（设计稿 C4 定稿，带 Android 13 主题图标单色蒙版）。图标由指向同一 `MainActivity` 的两个 `activity-alias` 切换（`.MainActivityDefault` / `.MainActivityNewYear`），桌面始终只有一个图标，选完立即生效、重启保持，清除本地数据恢复默认，桌面图标通常几秒内刷新。
+- 外观：默认采用“钴蓝”主题（浅色页面背景 `#F3F7FF`、全局强调色 `#245FEA`；深色页面背景 `#0F1420`、强调色 `#90B7FF`）与蓝色启动图标；支持跟随系统、浅色、深色；外观二级页提供十套全局主题预览（含英文名与 7 色位色条，新岁红排在首位；默认主题为钴蓝）、“在课程块左侧显示色条”“在课程块周围显示描边”与“在课表中显示考试”开关（均默认关闭）；另提供“应用图标”二选一：`默认` 为原来的蓝底白纸课表图标（默认值），`新岁` 为朱砂红底 `#B4232A`、白纸课表加右上角羊角圆章（设计稿 C4 定稿，带 Android 13 主题图标单色蒙版）。图标由指向同一 `MainActivity` 的两个 `activity-alias` 切换（`.MainActivityDefault` / `.MainActivityNewYear`），桌面始终只有一个图标，选完立即生效、重启保持，清除本地数据恢复默认，桌面图标通常几秒内刷新。
 - 设置页翻新：主页面改为“教务账户、学期与周次、外观、交互与触感、数据与隐私、关于”六个模块卡片，模块卡片与开关行带按压高亮与按压反馈；每个模块进入独立二级页，全应用共用同一个常驻 Miuix 顶栏实例，进入二级页时显示返回按钮，返回一级菜单时设置页保持原位不乱跳；进入二级页时悬浮底栏按 Miuix 玻璃动效隐藏，返回一级菜单时再带动画重新显示。
 - 交互与触感：全局马达震动默认关闭，可在“设置 → 交互与触感”开启；开启后栏目切换、周次箭头与滑动阈值、打开课程详情、考试栏目切换、开关与选项、确认和删除弹窗、预测性返回结束等操作提供轻微触感，并提供“试一下触感”按钮。
 - 动效：底部四个栏目切换使用横向滑动 + 淡入淡出；登录页与设置二级页采用同一套层叠一镜到底转场（底层轻微缩小、上层缩放滑入）；课程详情使用 Miuix 底部半屏弹层；Android 13 及以上支持预测性返回手势，拖动时页面跟手缩小右移，取消则回弹，松手继续完成关闭动画。
-- 界面效果：在外观页“界面效果”里可选 `默认`（默认，与 `1.0.3.8` 完全相同的 Miuix `GlassNavigationBar` 悬浮底栏）或 `Liquid Glass`（玻璃悬浮底栏），选择保存在本地状态文件中、重启保持；无论选哪项，顶栏、页面卡片、按钮、开关、芯片、分段器、半屏弹层与弹窗都保持原 Miuix 实现。玻璃底栏依赖 `RenderEffect`（API 31 / Android 12 起才有真实模糊与折射），在 Android 11（API 30）这类不支持的机型上会自动回退成与 `默认` 完全一致的 Miuix 悬浮底栏，不会再出现“外框没画出来、图标文字浮在内容上”的情况；Android 12（API 31/32）有模糊但缺少 AGSL 实时折射，玻璃底栏仍可用、只是没有折射与色散。外观页“界面效果”说明会按系统分支提示：Android 11 提示已自动改用默认底栏，Android 12 提示效果不完整、完整效果需要 Android 13 及以上。`Liquid Glass` 选项使用 `io.github.kyant0:backdrop:2.0.2`：底栏**外框**尺寸与默认底栏一致——左右外边距 `20dp`、栏高 `54dp`、50% 圆角胶囊、底部留白 `max(24dp, 底部导航栏/挖孔 Insets)`，外框配方为 `vibrancy` → `blur(8dp)` → `lens(24dp, 24dp)`、表面色 `themeColors.card.copy(alpha = 0.4f)`。**图标与文字直接沿用默认底栏的规格**：图标 `25dp`（走 Miuix `Icon` 的 `ContentScale.Fit`，矢量按框缩放到 25dp）、文字取 `MiuixTheme.textStyles.footnote2` 并把字号按 Miuix 规则从 `11dp` 换算成 sp（系统字体放大 ≥1.6 时切 `16dp`）、图标与文字间距 `0dp`（`LabelSpacing`），因此字形像素尺寸与位置和默认底栏逐点一致。底栏配色跟随主题：选中图标与胶囊铺底用 `colors.accent`、外框底色用 `colors.card`、未选中图标文字用 `colors.inkSoft`（与默认 Miuix 底栏同色源），切换主题或深浅色立即变色。底栏里面的**滑块**静止高 `46dp`（在 `54dp` 外框内上下各留约 `4dp` 空隙）、宽为一个槽位（栏宽减左右各 `4dp` 内边距后均分）；**按住**时鼓成 `70dp` 高、`holdScaleX = 1.12` 的稍小玻璃水滴（`holdIconScale = 1.0` 图标不额外放大、文字保持清晰不碰折射边，按住期间不提前跳页，松手吸附切页再收回）；**点击切换**时走 `animateBigDropletTo` 先同步鼓成 `76dp` 高、`iconScalePressed = 1.12` 的大水滴，弹簧取值与官方示例 `DampedDragAnimation` **逐项一致**：按压进度 `spring(1f, 1000f)`、横向缩放 `spring(0.6f, 250f)`、纵向缩放 `spring(0.7f, 250f)`、位置 `spring(1f, 1000f)`（跨 3 格约 `130ms`）；`release` 也照官方做法——不等额外停留，只等位置落进 `2.5%` 阈值就用同一组弹簧收回，所以是“按下立刻鼓成水滴 → 边鼓边飞 → 落位马上缩回胶囊”，没有悬停。唯一与官方的偏差是图标缩放复用了纵向缩放那条 250 弹簧（官方跟按压进度 1000），目的是让 `iconScale-1` 与 `scaleY-1` 严格等比、文字不会抢先进折射带（消除重影），观感一致；滑块透镜参数为 `lens(10dp*p, 12dp*p, chromaticAberration = true)`，配 `Highlight.Default`、`Shadow`、`InnerShadow` 与 `accent` 11% 铺底渐隐。`LiquidBottomTabs` 三层结构、`DampedDragAnimation`、`InteractiveHighlight`、`inspectDragGestures` 弹簧手势体系来自官方库示例（Apache-2.0）并按上述手感调校。
+- 悬浮底栏效果：在外观页“悬浮底栏效果”里可选 `默认`（默认，与 `1.0.3.8` 完全相同的 Miuix `GlassNavigationBar` 悬浮底栏）或 `Liquid Glass`（玻璃悬浮底栏），选择保存在本地状态文件中、重启保持；无论选哪项，顶栏、页面卡片、按钮、开关、芯片、分段器、半屏弹层与弹窗都保持原 Miuix 实现。玻璃底栏依赖 `RenderEffect`（API 31 / Android 12 起才有真实模糊与折射），在 Android 11（API 30）这类不支持的机型上会自动回退成与 `默认` 完全一致的 Miuix 悬浮底栏，不会再出现“外框没画出来、图标文字浮在内容上”的情况；Android 12（API 31/32）有模糊但缺少 AGSL 实时折射，玻璃底栏仍可用、只是没有折射与色散。外观页“悬浮底栏效果”说明会按系统分支提示：Android 11 提示已自动改用默认底栏，Android 12 提示效果不完整、完整效果需要 Android 13 及以上。`Liquid Glass` 选项使用 `io.github.kyant0:backdrop:2.0.2`：底栏**外框**尺寸与默认底栏一致——左右外边距 `20dp`、栏高 `54dp`、50% 圆角胶囊、底部留白 `max(24dp, 底部导航栏/挖孔 Insets)`，外框配方为 `vibrancy` → `blur(8dp)` → `lens(24dp, 24dp)`、表面色 `themeColors.card.copy(alpha = 0.4f)`。**图标与文字直接沿用默认底栏的规格**：图标 `25dp`（走 Miuix `Icon` 的 `ContentScale.Fit`，矢量按框缩放到 25dp）、文字取 `MiuixTheme.textStyles.footnote2` 并把字号按 Miuix 规则从 `11dp` 换算成 sp（系统字体放大 ≥1.6 时切 `16dp`）、图标与文字间距 `0dp`（`LabelSpacing`），因此字形像素尺寸与位置和默认底栏逐点一致。底栏配色跟随主题：选中图标与胶囊铺底用 `colors.accent`、外框底色用 `colors.card`、未选中图标文字用 `colors.inkSoft`（与默认 Miuix 底栏同色源），切换主题或深浅色立即变色。底栏里面的**滑块**静止高 `46dp`（在 `54dp` 外框内上下各留约 `4dp` 空隙）、宽为一个槽位（栏宽减左右各 `4dp` 内边距后均分）；**按住**时鼓成 `70dp` 高、`holdScaleX = 1.12` 的稍小玻璃水滴（`holdIconScale = 1.0` 图标不额外放大、文字保持清晰不碰折射边，按住期间不提前跳页，松手吸附切页再收回）；**点击切换**时走 `animateBigDropletTo` 先同步鼓成 `76dp` 高、`iconScalePressed = 1.12` 的大水滴，弹簧取值与官方示例 `DampedDragAnimation` **逐项一致**：按压进度 `spring(1f, 1000f)`、横向缩放 `spring(0.6f, 250f)`、纵向缩放 `spring(0.7f, 250f)`、位置 `spring(1f, 1000f)`（跨 3 格约 `130ms`）；`release` 也照官方做法——不等额外停留，只等位置落进 `2.5%` 阈值就用同一组弹簧收回，所以是“按下立刻鼓成水滴 → 边鼓边飞 → 落位马上缩回胶囊”，没有悬停。唯一与官方的偏差是图标缩放复用了纵向缩放那条 250 弹簧（官方跟按压进度 1000），目的是让 `iconScale-1` 与 `scaleY-1` 严格等比、文字不会抢先进折射带（消除重影），观感一致；滑块透镜参数为 `lens(10dp*p, 12dp*p, chromaticAberration = true)`，配 `Highlight.Default`、`Shadow`、`InnerShadow` 与 `accent` 11% 铺底渐隐。`LiquidBottomTabs` 三层结构、`DampedDragAnimation`、`InteractiveHighlight`、`inspectDragGestures` 弹簧手势体系来自官方库示例（Apache-2.0）并按上述手感调校。
 - 界面：悬浮玻璃质感底栏（Miuix `GlassNavigationBar`，无分割线，选中项为蓝色胶囊）；各主页面与设置页共用常驻的 Miuix `GlassTopAppBar`，随所在列表滚动出现渐变模糊与淡出层。Android 13 及以上使用真实背景模糊，Android 11–12 自动降级为渐变遮罩与半透明表面。
 - 本地数据管理：可分别删除课表、考试、成绩、登录信息，或一次清空全部本地数据。
 - 关于页展示作者 starry 与圆形头像、反馈 QQ `2983685817`，并列明 Rust 与 Kotlin 的职责，以及 Miuix、unslop 署名与教务入口说明；版本号从构建配置读取。
@@ -109,10 +109,10 @@ AppStateStore  SecureStore       JwcClient          NativeCore（JNI）
 
 ## 安装
 
-从 GitHub 发布页（或本地 `dist/` 目录）取得 `TodayCourse-1.0.3.2.apk`，传到 Android 手机后安装，或使用 adb：
+从 GitHub 发布页（或本地 `dist/` 目录）取得 `TodayCourse-1.0.4.0.apk`，传到 Android 手机后安装，或使用 adb：
 
 ```bash
-adb install -r dist/TodayCourse-1.0.3.2.apk
+adb install -r dist/TodayCourse-1.0.4.0.apk
 ```
 
 首次打开进入课表。到“设置 → 教务账户”或空态页的“从教务同步”，在应用内的学校统一身份认证页面登录，即可拉取当前学期数据；应用不提供手动添加或编辑课程。
@@ -163,8 +163,8 @@ export ANDROID_HOME=/path/to/android-sdk
 
 - 调试版 APK：`app/build/outputs/apk/debug/app-debug.apk`（未签名或使用调试签名，仅用于开发）。
 - 发布版 APK：`app/build/outputs/apk/release/app-release.apk`。签名配置来自环境变量 `TODAYCOURSE_KEYSTORE_FILE`、`TODAYCOURSE_KEYSTORE_PASSWORD`、`TODAYCOURSE_KEY_ALIAS`、`TODAYCOURSE_KEY_PASSWORD`，或复制 `keystore.properties.example` 为 `keystore.properties` 后填写；两者都没有时产出未签名包。
-- 单元测试：`app/src/test` 共 41 个 JVM 测试（状态逻辑 9 个、格式与校验 12 个、自动同步策略 2 个、教务会话编码与 Cookie 合并 5 个、教务登录地址协议选择 3 个、教务周次表解析 4 个、更新版本比较、24 小时节流、清单源顺序与下载进度计算 6 个）。
-- 静态检查：`lintDebug` 为 0 个错误、18 个警告（包含 `SecureStore` 刻意使用同步 `commit()` 的提示与依赖版本提示；警告基线随之记录）。
+- 单元测试：`app/src/test` 共 48 个 JVM 测试（状态逻辑 11 个、格式与校验 13 个、自动同步策略 2 个、教务会话编码与 Cookie 合并 5 个、教务登录地址协议选择 3 个、教务周次表解析 4 个、更新版本比较/24 小时节流/清单源顺序与下载进度计算 6 个、主题色板与对比度/应用图标默认值与别名状态 4 个）。
+- 静态检查：`lintDebug` 为 0 个错误、24 个警告（`UseKtx` 12、`NewerVersionAvailable` 6、`ApplySharedPref` 4、`ModifierFactoryExtensionFunction` 1、`ModifierParameter` 1；其中 `ApplySharedPref` 来自 `SecureStore` 刻意使用同步 `commit()` 的提示；警告基线随之记录）。
 - 一键本地持续集成：`scripts/ci.sh`（与 GitHub Actions 相同的检查顺序；只跑 Rust 可加 `--rust-only`）。
 - 发布新版本时：构建并签名 release APK，分别上传到 Gitee Releases（`starrycore/today-course`）与 GitHub Releases（`shmilycore/TodayCourse`，附件名与 `dist/` 一致），然后运行 `scripts/generate-update-manifest.sh dist/TodayCourse-<versionName>.apk <versionCode> <versionName>` 生成 `update.json`（默认把 Gitee 下载地址放在 `apkUrls` 第一位；设 `GITEE_REPO=none` 可只发布 GitHub 地址），再把 `update.json` 与代码同步推送到 Gitee 的 `main`（或 `master`）分支和 GitHub `main`；应用更新检查会优先读取 Gitee。
 
@@ -184,28 +184,28 @@ keytool -genkeypair -v -keystore release/todaycourse-release.jks \
 | 项目 | 结果 |
 | --- | --- |
 | Rust 单元测试 | 17 项通过 |
-| Kotlin JVM 单元测试 | 41 项通过（9 + 2 + 3 + 5 + 4 + 6 + 12） |
+| Kotlin JVM 单元测试 | 48 项通过（11 + 2 + 3 + 5 + 4 + 6 + 13 + 4） |
 | `cargo fmt --check` 与 `cargo clippy -D warnings` | 通过 |
-| `lintDebug` | 0 个错误、18 个警告 |
-| `assembleDebug` / `assembleRelease` | 均成功；正式版 `1.0.3.2` release APK 为 30,960,492 字节，SHA-256 `2ebb1bb32f086c7aa2f66ee8a28d697f762c77f6c1259ea1088ac0b16a78d34d` |
+| `lintDebug` | 0 个错误、24 个警告 |
+| `assembleDebug` / `assembleRelease` | 均成功；正式版 `1.0.4.0` release APK 为 31,291,100 字节，SHA-256 `6fe221952c484b8648f16fb720cf7c6105c8d8db6020c00e3c234b0d1a1e3991` |
 | APK 签名校验 | `apksigner verify` 通过（v2 方案），证书 SHA-256 `7de988a82480c45c438c2812bedd4762151eba7c3e0fffaec2d0cf6edf83e407` |
 | 原生库对齐 | 三个 ABI 的 `libtodaycourse_core.so` 加载段对齐均为 `0x4000`，APK `zipalign -c -P 16 4` 通过 |
-| 清单与权限 | 包名 `com.todaycourse.app`，版本 `1.0.3.2`（版本代码 `10302`），minSdk 30，targetSdk 37，`INTERNET` + `REQUEST_INSTALL_PACKAGES`（及 AndroidX 内部权限），`FileProvider` `exported=false`、authority `com.todaycourse.app.fileprovider`，已声明 `enableOnBackInvokedCallback="true"` |
+| 清单与权限 | 包名 `com.todaycourse.app`，版本 `1.0.4.0`（版本代码 `10400`），minSdk 30，targetSdk 37，`INTERNET` + `REQUEST_INSTALL_PACKAGES`（及 AndroidX 内部权限），`FileProvider` `exported=false`、authority `com.todaycourse.app.fileprovider`，已声明 `enableOnBackInvokedCallback="true"` |
 | 代码来源 | `app/src` 与 `rust-core/src` 中无参考应用包名或代码引用；未复用参考 APK 的代码与资源 |
 
-> 上表记录 `1.0.3.2` 正式版的构建结果；该版本把学期周次改为直接读教务“按周次课表”页给出的周次日期表（第 1 周以教务的起始日为准，例如 2026 秋季为 9 月 3 日），修好切换学期后周次错位与启动自动登录失效两个问题，设置页“学期与周次”新增“第 1 周起始”与教务来源说明。Android 17 模拟器已安装正式版 release APK，用真实学号同步 54 门课与 3 场考试后显示“第 1 周 9月3日 周四 / 今天是第 17 周 / 教务课表：第 1 周 9月3日 – 9月6日 · 当前第 17 周”，切春季回落到本地 3 月 1 日、切回秋季恢复教务日期。完整验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+> 上表记录 `1.0.4.0` 正式版的构建结果；该版本新增液态玻璃悬浮底栏（外观页“悬浮底栏效果”可选 `默认` / `Liquid Glass`）、第 10 套主题“新岁红”与顶栏红羊小签 / 底栏方扣装饰、外观页可选应用图标“默认 / 新岁”，并把课表时间线“下午”分隔移到 `12:15` 之后、外观页“界面效果”改名“悬浮底栏效果”、成绩页教务成绩说明改为“也可以在上方同步学习通的线上课程成绩”、关于页去掉“已更新 N 个版本”计数。Android 13 模拟器已安装正式版 release APK，走查两种底栏切换与尺寸、十套主题与新岁红装饰、外观页标题对齐、关于页与成绩页文案，以及覆盖安装后应用图标“默认 / 新岁”的切换与重启保持。完整验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
 ### 已知限制与未验证项
 
-- **验证范围**：`1.0.2.0` 在 Android 17（API 37）模拟器上完成课表、考试、成绩、设置与关于页的主流程走查（含切周手势与箭头、考试页点击与左右滑动切换、设置二级页进出、周标题位置像素测量等）；`1.0.2.1` 在 Android 11–17 模拟器上验证了学习通登录页与“验证码登录”子页显示正常（Android 11 另以 release 包复测）；`1.0.2.2` 在 Android 11 与 Android 17 模拟器上验证了教务 WebView 能通过校外网络页面校验并显示统一身份认证表单（Android 17 以 release 包复测）；`1.0.2.3` 在 Android 17 模拟器上安装启动正式版 APK 并确认关于页显示 `1.0.2.3`，后台下载入口、后台下载中弹窗、关于页状态与强杀重启任务恢复由同代码的 `1.0.2.3.Beta` / 临时测试包验证；`1.0.2.4` 在 Android 17 模拟器上以正式版 APK 分别配置公网 DNS（`223.5.5.5,119.29.29.29`）与校园内部 DNS（`10.88.87.88,10.88.87.89`）验证教务登录页：前者加载 HTTPS 统一身份认证页，后者自动切换 HTTP 并加载校内“柳州职业技术学院”登录页，同时确认关于页显示 `1.0.2.4`；`1.0.3.0` 汇总 `1.0.2.5.Beta` 至 `1.0.2.10.Beta` 的改动，开发阶段已在 Android 17 模拟器走查九套全局主题浅/深色、钴蓝课程配色、旧默认晴空迁移为钴蓝、外观页开关顺序与考试页/成绩页改动，发布前又以正式版 APK 确认钴蓝浅色课表、外观页开关顺序、设置页与页脚显示 `1.0.3.0` 正常；`1.0.3.1` 在 Android 17 模拟器上以正式版 APK 用真实学号走通统一身份认证登录（登录页自动识别会话并收尾，不再停在已登录页面），同步 54 门课与 3 场考试，强杀重启后仍保持登录、无需手动点“登录并同步”，设置页与关于页显示 `1.0.3.1`；`1.0.3.2` 在 Android 17 模拟器上以正式版 APK 用真实学号同步 54 门课与 3 场考试，确认设置页“第 1 周起始 9月3日 周四 / 今天是第 17 周 / 教务课表：第 1 周 9月3日 – 9月6日 · 当前第 17 周”、课表仍落在第 17 周（12 月 21 日 – 12 月 27 日）并显示三场考试，切春季显示本地推算的 3 月 1 日、切回秋季恢复教务日期。真实学号登录学习通、真机上的玻璃模糊与马达触感仍需安装后确认。
+- **验证范围**：`1.0.2.0` 在 Android 17（API 37）模拟器上完成课表、考试、成绩、设置与关于页的主流程走查（含切周手势与箭头、考试页点击与左右滑动切换、设置二级页进出、周标题位置像素测量等）；`1.0.2.1` 在 Android 11–17 模拟器上验证了学习通登录页与“验证码登录”子页显示正常（Android 11 另以 release 包复测）；`1.0.2.2` 在 Android 11 与 Android 17 模拟器上验证了教务 WebView 能通过校外网络页面校验并显示统一身份认证表单（Android 17 以 release 包复测）；`1.0.2.3` 在 Android 17 模拟器上安装启动正式版 APK 并确认关于页显示 `1.0.2.3`，后台下载入口、后台下载中弹窗、关于页状态与强杀重启任务恢复由同代码的 `1.0.2.3.Beta` / 临时测试包验证；`1.0.2.4` 在 Android 17 模拟器上以正式版 APK 分别配置公网 DNS（`223.5.5.5,119.29.29.29`）与校园内部 DNS（`10.88.87.88,10.88.87.89`）验证教务登录页：前者加载 HTTPS 统一身份认证页，后者自动切换 HTTP 并加载校内“柳州职业技术学院”登录页，同时确认关于页显示 `1.0.2.4`；`1.0.3.0` 汇总 `1.0.2.5.Beta` 至 `1.0.2.10.Beta` 的改动，开发阶段已在 Android 17 模拟器走查九套全局主题浅/深色、钴蓝课程配色、旧默认晴空迁移为钴蓝、外观页开关顺序与考试页/成绩页改动，发布前又以正式版 APK 确认钴蓝浅色课表、外观页开关顺序、设置页与页脚显示 `1.0.3.0` 正常；`1.0.3.1` 在 Android 17 模拟器上以正式版 APK 用真实学号走通统一身份认证登录（登录页自动识别会话并收尾，不再停在已登录页面），同步 54 门课与 3 场考试，强杀重启后仍保持登录、无需手动点“登录并同步”，设置页与关于页显示 `1.0.3.1`；`1.0.3.2` 在 Android 17 模拟器上以正式版 APK 用真实学号同步 54 门课与 3 场考试，确认设置页“第 1 周起始 9月3日 周四 / 今天是第 17 周 / 教务课表：第 1 周 9月3日 – 9月6日 · 当前第 17 周”、课表仍落在第 17 周（12 月 21 日 – 12 月 27 日）并显示三场考试，切春季显示本地推算的 3 月 1 日、切回秋季恢复教务日期；`1.0.4.0` 在 Android 13（API 33）模拟器上以正式版 release APK 走查两种底栏切换与尺寸对称、十套主题与新岁红装饰（无上缘细线、返回无半截帧）、外观页“悬浮底栏效果”“主题配色”左对齐、关于页去掉版本计数、成绩页文案，以及覆盖安装后应用图标“默认 / 新岁”切换与重启保持，并实装确认关于页显示 `1.0.4.0`。真实学号登录学习通、真机上的玻璃模糊与马达触感仍需安装后确认。
 - **验证码**：教务统一身份认证页面出现验证码时可直接在应用内网页中填写；学习通登录验证码由其自身网页处理。
 - **单一教务入口**：仅适配报告中的柳州职业技术大学统一认证与正方教务接口（`authserver.lzzy.net`、`zfjw.lzzy.net`）；学校升级系统或更换域名时需要更新。
 - **明文 HTTP**：统一身份认证登录页在公网通过 HTTPS 加载，但校园网 DNS 返回的校内私有认证入口（如 `10.88.83.60`）仅提供 HTTP，应用会自动切换校内 HTTP 登录页；正方教务数据接口同样仍为 HTTP。应用将明文放行限制在这两个学校域名，在不可信网络上使用仍存在链路被窃听的风险。
 - **玻璃与模糊的版本差异**：`Liquid Glass` 依赖 `RenderEffect`（API 31 / Android 12 起），因此在 Android 11 上选择 `Liquid Glass` 会自动改用与 `默认` 相同的 Miuix 悬浮底栏（外观页会写明原因），不会出现无外框的半透明底栏；Android 12 有模糊但没有 AGSL 实时折射，底栏仍显示玻璃材质、只是缺折射与色散，观感比 Android 13+ 略平，外观页会写一行提示说明效果不完整。
-- **Liquid Glass（`1.0.3.13.Beta`）**：默认底栏保留为默认选项，外观页“界面效果”可在 `默认` 与 `Liquid Glass` 间来回切换并重启保持（已在 Android 13 模拟器往返实测默认 Miuix 底栏与玻璃底栏均正常显示，最终停留在浅色 + 钴蓝 + Liquid Glass）。玻璃底栏外框尺寸、高度与默认底栏一致（左右 `20dp`、栏高 `54dp`），**图标与文字大小也完全一致**（`25dp` 图标 + `footnote2` 文字、间距 `0dp`；实测“考试/成绩”图标墨迹高 `46px`、文字墨迹高 `26px`，与默认底栏完全相同）；内部滑块静止高 `46dp`（上下各留约 `4dp` 空隙）；按住水滴缩小到 `70dp` 高（`scaleX=1.12`、图标 `1.0` 倍不放大），图标文字清晰无重影；点击切换鼓成 `76dp` 高（`iconScale=1.12`）大水滴，动作节奏与官方示例录屏 1:1：按压进度 `spring(1f, 1000f)`、横向缩放 `spring(0.6f, 250f)`、纵向缩放 `spring(0.7f, 250f)`、位置 `spring(1f, 1000f)`（约 `130ms` 跨 3 格），落位进 `2.5%` 阈值即用同一组弹簧收回，不额外停留；图标缩放复用纵向缩放那条弹簧以保证等比、无重影；底栏配色已改为跟随主题 `colors.accent` / `colors.card` / `colors.inkSoft`，实测钴蓝、樱粉雾浅色与深色模式下选中图标、胶囊底色与底栏深浅均随主题变化。单测、Lint 0 错误、R8 release 构建通过。真机帧率与手感仍需真机安装后实际体验确认（模拟器 OpenGL 翻译层对多层离屏 RenderEffect 合成较慢，录屏抽帧不等于真机帧率）。
+- **Liquid Glass（`1.0.3.13.Beta`）**：默认底栏保留为默认选项，外观页“悬浮底栏效果”可在 `默认` 与 `Liquid Glass` 间来回切换并重启保持（已在 Android 13 模拟器往返实测默认 Miuix 底栏与玻璃底栏均正常显示，最终停留在浅色 + 钴蓝 + Liquid Glass）。玻璃底栏外框尺寸、高度与默认底栏一致（左右 `20dp`、栏高 `54dp`），**图标与文字大小也完全一致**（`25dp` 图标 + `footnote2` 文字、间距 `0dp`；实测“考试/成绩”图标墨迹高 `46px`、文字墨迹高 `26px`，与默认底栏完全相同）；内部滑块静止高 `46dp`（上下各留约 `4dp` 空隙）；按住水滴缩小到 `70dp` 高（`scaleX=1.12`、图标 `1.0` 倍不放大），图标文字清晰无重影；点击切换鼓成 `76dp` 高（`iconScale=1.12`）大水滴，动作节奏与官方示例录屏 1:1：按压进度 `spring(1f, 1000f)`、横向缩放 `spring(0.6f, 250f)`、纵向缩放 `spring(0.7f, 250f)`、位置 `spring(1f, 1000f)`（约 `130ms` 跨 3 格），落位进 `2.5%` 阈值即用同一组弹簧收回，不额外停留；图标缩放复用纵向缩放那条弹簧以保证等比、无重影；底栏配色已改为跟随主题 `colors.accent` / `colors.card` / `colors.inkSoft`，实测钴蓝、樱粉雾浅色与深色模式下选中图标、胶囊底色与底栏深浅均随主题变化。单测、Lint 0 错误、R8 release 构建通过。真机帧率与手感仍需真机安装后实际体验确认（模拟器 OpenGL 翻译层对多层离屏 RenderEffect 合成较慢，录屏抽帧不等于真机帧率）。
 - **触感与动效需真机确认**：马达震动的具体强弱取决于手机马达与系统触感设置；预测性返回跟手动画仅在支持手势导航的 Android 13+ / 15+ 设备上完整呈现，Android 11–12 为普通返回；本轮未做真机手势与性能走查。
 - **课表文字自适应**：课程块会在固定块高内自动缩小字号以完整显示全部文字，极端密集的 1 节课程（长课名 + 教师 + 教室）字号会接近下限；建议安装后在 360dp 窄屏与系统大字体下确认观感。
-- **应用内更新安装流程未在真机验证**：下载进度、未知来源授权页跳转、FileProvider 调起系统安装器与签名校验失败提示只经过编译、单元测试与代码审查。`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`、`v1.0.2.1`、`v1.0.2.2`、`v1.0.2.3`、`v1.0.2.4`、`v1.0.3.0`、`v1.0.3.1` 与 `v1.0.3.2` 已同步发布到 Gitee 与 GitHub，`update.json` 已随 `v1.0.3.2` 更新；应用更新检查会依次尝试 Gitee Raw（`main` / `master`）、GitHub Raw、jsDelivr 与 GitHub Releases API，若所有源均不可达自动检查会静默失败并保留手动重试。
+- **应用内更新安装流程未在真机验证**：下载进度、未知来源授权页跳转、FileProvider 调起系统安装器与签名校验失败提示只经过编译、单元测试与代码审查。`v1.0.0.0`、`v1.0.1.0`、`v1.0.2.0`～`v1.0.2.4`、`v1.0.3.0`、`v1.0.3.1`、`v1.0.3.2`、`v1.0.3.3`、`v1.0.3.4`、`v1.0.3.6`、`v1.0.3.8` 与 `v1.0.4.0` 已同步发布到 Gitee 与 GitHub，`update.json` 已随 `v1.0.4.0` 更新；应用更新检查会依次尝试 Gitee Raw（`main` / `master`）、GitHub Raw、jsDelivr 与 GitHub Releases API，若所有源均不可达自动检查会静默失败并保留手动重试。
 - **功能范围**：按需求只含课表、考试、成绩与应用内更新；没有提醒通知、桌面小组件、导入导出或跨设备同步。
 
 ## 目录结构
@@ -231,7 +231,7 @@ TodayCourse/
 │       │   │   └── ui/          TodayCourseApp · Schedule/Exams/Grades/Settings/Login/UpdateDialog/...
 │       │   ├── jniLibs/         本地构建生成的 .so（Git 忽略）
 │       │   └── res/             主题、图标、网络安全、备份规则与 FileProvider 路径
-│       └── test/                27 个 JVM 单测
+│       └── test/                48 个 JVM 单测
 ├── rust-core/                   Rust 领域核心与 JNI（含 Cargo.lock 与单测）
 ├── scripts/
 │   ├── build-rust.sh            NDK 交叉编译脚本（API 30，16 KB 对齐）
